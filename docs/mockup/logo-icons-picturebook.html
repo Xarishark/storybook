@@ -19,16 +19,16 @@ h2 { font-weight: 400; font-size: 15px; letter-spacing: 4px; color: #5f8f7f; tex
 .sizes.light { background: #ffffff; border: 1px solid #dcd8cc; }
 </style></head><body><div class="sheet">
   <h2>Logo</h2>
-  <div class="logo"><img src="../images/storybook-logo-flat.svg" alt="Storybook"></div>
+  <div class="logo"><img src="../images/storybook-logo.svg" alt="Storybook"></div>
   <h2>Icon options</h2>
   <div class="opts"></div>
 </div>
 <script>
 const O = [['a', 'A · Paper medallion', 'The cut-paper scene inside a ring of leaves'],
-           ['b', 'B · Ink tile', 'A paper cut-out on the slate-blue brush colour'],
+           ['b', 'B · Ink tile (the app icon)', 'A paper cut-out on the slate-blue brush colour'],
            ['c', 'C · Wreath monogram', 'A Cinzel S in a leaf wreath, over a small book']];
 document.querySelector('.opts').innerHTML = O.map(([k, n, d]) => {
-  const src = `../images/storybook-pb-icon-${k}.svg`;
+  const src = `../images/${{a:'storybook-icon-medallion',b:'storybook-icon',c:'storybook-icon-monogram'}[k]}.svg`;
   const row = [64, 48, 32, 24, 16].map(s => `<img src="${src}" width="${s}" height="${s}">`).join('');
   return `<div class="opt"><img class="big" src="${src}"><div class="name">${n}</div><div class="note">${d}</div>
     <div class="sizes light">${row}</div><div class="sizes dark">${row}</div></div>`; }).join('');

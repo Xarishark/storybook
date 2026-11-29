@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/storybook-logo.svg" alt="Storybook" width="720">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/storybook-logo-dark.svg">
+    <img src="docs/images/storybook-logo.svg" alt="Storybook" width="560">
+  </picture>
 </p>
 
 # Storybook
