@@ -1,0 +1,294 @@
+<!doctype html>
+<!--
+  Storybook launcher, picture-book direction: each screen is a page of an old picture book. It follows the game's
+  published UI principles (PlatinumGames dev blog, "Bayonetta Origins: UI Design", 2023):
+    - every screen is a page from a picture book
+    - generous blank space; few decorations; margins keep things apart
+    - white paper, forest green as the main colour, light blue for the fairy realm, sepia for the story
+    - flat 2D, no glow
+    - things appear as if being drawn
+  Everything here is drawn for the launcher: hand-cut leaves, tendrils and a pine silhouette. It uses no art,
+  characters or logos from the game.
+  ?screen=title|setup|build shows one screen; no parameter shows all three. Captures: picturebook-*.png.
+  Versions, counts, times and sizes are placeholders.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storybook launcher, picture book</title>
+<style>
+@font-face { font-family: "Marcellus"; src: url("../../launcher/ui/fonts/Marcellus-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-SemiBold.ttf"); font-weight: 600; }
+/* paper #eeebe3, ink #46586e, the chosen row's brush #4f6a8a, forest #5f8f7f, sage #9cc0b4, teal #7fa9a6,
+   fairy blue #b9d3dc, sepia #8a7358 */
+:root { --paper: #eeebe3; --ink: #46586e; --ink-soft: #8593a3; --brush: #4f6a8a; --forest: #5f8f7f; --sage: #9cc0b4;
+  --teal: #7fa9a6; --fairy: #b9d3dc; --sepia: #8a7358; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #222; }
+.screen { position: relative; width: 1280px; height: 800px; overflow: hidden; margin: 0 auto 24px; background: var(--paper);
+  font-family: "Marcellus", serif; color: var(--ink); }
+body.single .screen { margin: 0; }
+svg.layer { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; pointer-events: none; }
+.abs { position: absolute; }
+
+/* ---- left page: heading, the list ---- */
+.head { left: 100px; top: 96px; }
+.head h1 { margin: 0; font-weight: 400; font-size: 34px; letter-spacing: 2.5px; color: var(--ink); }
+.head p { margin: 8px 0 0 2px; font-size: 17px; letter-spacing: .6px; color: #6b7a8c; }
+.logo { left: 70px; top: 60px; width: 440px; }
+.list { left: 82px; top: 262px; width: 400px; }
+.item { position: relative; isolation: isolate; display: flex; align-items: center; gap: 16px; height: 46px; padding-left: 20px; margin-bottom: 4px;
+  font-size: 21px; letter-spacing: 1.2px; color: var(--ink); }
+.item .ring { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid #c9ced3; border-left-color: #b4bcc4; }
+.item .tag { margin-left: auto; margin-right: 18px; font-size: 14px; letter-spacing: 1.5px; color: var(--forest); }
+.item.dim { color: #a7b1bb; }
+.item.on { color: #f7f5ef; }
+.item.on .brush { position: absolute; left: 0; top: -4px; width: 412px; height: 54px; z-index: -1; }
+.item.on .ring { border: none; width: 26px; height: 26px; margin-left: -3px; background: #f7f5ef; color: var(--brush);
+  display: grid; place-items: center; font-family: "Source Sans 3"; font-weight: 600; font-size: 15px; }
+.item.on .tag { color: #d9e6ef; }
+
+/* ---- right page ---- */
+.panel { left: 700px; top: 250px; width: 440px; }
+.kick { font-size: 14px; letter-spacing: 4px; color: var(--forest); text-transform: uppercase; }
+.panel h2 { margin: 6px 0 14px; font-weight: 400; font-size: 30px; letter-spacing: 1.5px; }
+.panel p { margin: 0 0 12px; font-family: "Source Sans 3"; font-size: 18px; line-height: 1.55; color: #5b6b7d; }
+.panel em { font-style: normal; color: var(--forest); font-weight: 600; }
+.rows { margin-top: 18px; }
+.row { display: flex; align-items: center; gap: 16px; height: 44px; font-size: 19px; letter-spacing: 1px; color: #9aa6b2; }
+.row .ring { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid #d2d7db; }
+.row .v { margin-left: auto; letter-spacing: 1.5px; }
+.row.lit { color: var(--ink); }
+.row.lit .v { color: var(--forest); }
+
+/* ---- the hints, bottom right, as in a book's running foot ---- */
+.hints { right: 110px; bottom: 78px; display: flex; gap: 26px; font-size: 19px; letter-spacing: 1px; color: var(--ink); }
+.hints span { display: inline-flex; align-items: center; gap: 8px; }
+.hints b { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center;
+  font-family: "Source Sans 3"; font-weight: 600; font-size: 13px; }
+.folio { left: 110px; bottom: 82px; font-family: "Source Sans 3"; font-size: 14px; letter-spacing: 1px; color: #9aa6b2; }
+
+/* ---- set up ---- */
+.field-l { font-family: "Source Sans 3"; font-weight: 600; font-size: 13px; letter-spacing: 2.5px; color: var(--ink-soft); margin: 4px 0 8px; }
+.field { display: flex; gap: 12px; margin-bottom: 16px; }
+.input { flex: 1; height: 44px; display: flex; align-items: center; padding: 0 14px; font-family: "Source Sans 3"; font-size: 16px; color: var(--ink);
+  background: #f7f5ef; border-bottom: 2px solid var(--ink-soft); }
+.btn { position: relative; height: 44px; padding: 0 22px; display: inline-flex; align-items: center; font-size: 19px; letter-spacing: 1px; color: var(--ink); }
+.btn svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.btn span { position: relative; }
+.btn.go { color: #f7f5ef; }
+
+/* ---- build ---- */
+.pct { font-size: 64px; letter-spacing: 2px; color: var(--ink); line-height: 1; }
+.pct small { font-size: 20px; letter-spacing: 3px; color: var(--forest); margin-left: 10px; }
+.drawing { left: 680px; top: 120px; width: 480px; height: 400px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="paperTex" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="9" result="n"/>
+      <feColorMatrix in="n" values="0 0 0 0 .45  0 0 0 0 .44  0 0 0 0 .40  0 0 0 .16 0"/>
+    </filter>
+    <filter id="wash" x="-20%" y="-20%" width="140%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency=".012" numOctaves="3" seed="3" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="40"/>
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+    <filter id="rough" x="-5%" y="-20%" width="110%" height="140%">
+      <feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="2" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="6"/>
+    </filter>
+    <filter id="mist"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <!-- hand-cut shapes -->
+  <symbol id="leaf" viewBox="-20 -50 40 50" overflow="visible"><path d="M0 0C-14 -14 -16 -34 0 -50C16 -34 14 -14 0 0Z"/></symbol>
+  <symbol id="leafv" viewBox="-20 -50 40 50" overflow="visible"><path d="M0 0C-14 -14 -16 -34 0 -50C16 -34 14 -14 0 0Z"/><path d="M0 -4V-44" stroke="#eeebe3" stroke-width="1.6" opacity=".55"/></symbol>
+  <symbol id="fern" viewBox="-40 -120 80 120" overflow="visible">
+    <path d="M0 0C2 -40 0 -80 -4 -118" fill="none" stroke="currentColor" stroke-width="3"/>
+    <g><path d="M1 -14C-10 -18 -22 -18 -32 -12C-22 -8 -10 -8 1 -14Z"/><path d="M1 -14C12 -20 24 -20 32 -16C24 -10 12 -10 1 -14Z"/>
+       <path d="M1 -36C-9 -41 -20 -41 -29 -36C-20 -31 -9 -31 1 -36Z"/><path d="M1 -36C11 -42 22 -42 29 -38C22 -32 11 -32 1 -36Z"/>
+       <path d="M0 -58C-8 -63 -17 -63 -24 -59C-17 -54 -8 -54 0 -58Z"/><path d="M0 -58C9 -64 18 -64 24 -60C18 -55 9 -55 0 -58Z"/>
+       <path d="M-1 -80C-7 -84 -14 -84 -19 -81C-14 -77 -7 -77 -1 -80Z"/><path d="M-1 -80C6 -85 13 -85 18 -82C13 -78 6 -78 -1 -80Z"/>
+       <path d="M-3 -100C-7 -103 -11 -103 -14 -101C-11 -98 -7 -98 -3 -100Z"/><path d="M-3 -100C2 -104 7 -104 11 -102C7 -99 2 -99 -3 -100Z"/></g>
+  </symbol>
+  <symbol id="curl" viewBox="-60 -60 120 120" overflow="visible">
+    <path d="M-50 40C-40 -10 0 -40 30 -30C55 -22 52 10 30 14C14 17 6 2 16 -6C22 -10 30 -6 28 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<!-- ======================================================================= title -->
+<section class="screen" data-screen="title">
+  <svg class="layer frame" viewBox="0 0 1280 800"></svg>
+  <img class="abs logo" src="../images/storybook-logo.svg" alt="Storybook">
+  <div class="abs list">
+    <div class="item on"><svg class="brush"></svg><div class="ring">A</div>Play<span class="tag">READY</span></div>
+    <div class="item"><div class="ring"></div>Mods<span class="tag">2 ON</span></div>
+    <div class="item"><div class="ring"></div>Settings</div>
+    <div class="item"><div class="ring"></div>Your Dump</div>
+    <div class="item"><div class="ring"></div>Update<span class="tag">NEW</span></div>
+    <div class="item dim"><div class="ring"></div>Quit</div>
+  </div>
+  <div class="abs panel">
+    <div class="kick">Chapter One</div>
+    <h2>Play</h2>
+    <p>Open the book where you left off. The game starts from the copy built from <em>your own dump</em>.</p>
+    <div class="rows">
+      <div class="row lit"><div class="ring"></div>Your game<span class="v">READY</span></div>
+      <div class="row lit"><div class="ring"></div>Mods<span class="v">2 ON</span></div>
+      <div class="row"><div class="ring"></div>Last played<span class="v">YESTERDAY</span></div>
+    </div>
+  </div>
+  <div class="abs folio">Storybook 0.1.0 · unofficial · built from your own copy</div>
+  <div class="abs hints"><span><b>A</b>Confirm</span><span><b>B</b>Back</span><span><b>L</b>Select</span></div>
+</section>
+
+<!-- ======================================================================= set up -->
+<section class="screen" data-screen="setup">
+  <svg class="layer frame" viewBox="0 0 1280 800"></svg>
+  <div class="abs head"><h1>Your Dump</h1><p>Where the story is read from.</p></div>
+  <div class="abs list" style="top:236px">
+    <div class="item on"><svg class="brush"></svg><div class="ring">A</div>Dump folder</div>
+    <div class="item"><div class="ring"></div>Copy or move</div>
+    <div class="item"><div class="ring"></div>Check the dump</div>
+    <div class="item dim"><div class="ring"></div>Begin the build</div>
+  </div>
+  <div class="abs panel" style="top:200px">
+    <p>Point the launcher at <em>your own dump</em> of the game: a folder with <em>exefs</em> and <em>romfs</em>, or its .xci or .nsp with your console's keys. Nothing is downloaded, decrypted or sent anywhere.</p>
+    <div class="field-l" style="margin-top:22px">DUMP FOLDER</div>
+    <div class="field"><div class="input">D:\Switch\Dumps\Bayonetta Origins</div><div class="btn"><svg class="bbrush" data-c="#d9dfe3"></svg><span>Browse</span></div></div>
+    <div class="rows" style="margin-top:6px">
+      <div class="row lit"><div class="ring" style="background:var(--forest);border-color:var(--forest)"></div>Found exefs and romfs<span class="v">OK</span></div>
+      <div class="row lit"><div class="ring" style="background:var(--forest);border-color:var(--forest)"></div>The supported version<span class="v">OK</span></div>
+      <div class="row lit"><div class="ring" style="border-color:var(--brush);border-right-color:transparent"></div>Checking the files<span class="v" style="color:var(--brush)">2,140 / 6,812</span></div>
+      <div class="row"><div class="ring"></div>Free space for the build<span class="v">ABOUT 6 GB</span></div>
+    </div>
+  </div>
+  <div class="abs folio">About 15 minutes on 16 threads · close the window any time; it resumes</div>
+  <div class="abs hints"><span><b>A</b>Confirm</span><span><b>B</b>Back</span><span><b>X</b>Browse</span></div>
+</section>
+
+<!-- ======================================================================= build -->
+<section class="screen" data-screen="build">
+  <svg class="layer frame" viewBox="0 0 1280 800"></svg>
+  <div class="abs head"><h1>Building</h1><p>Your copy is being drawn, page by page.</p></div>
+  <div class="abs list" style="top:236px">
+    <div class="item"><div class="ring" style="background:var(--forest);border-color:var(--forest)"></div>Read the dump<span class="tag">0:12</span></div>
+    <div class="item"><div class="ring" style="background:var(--forest);border-color:var(--forest)"></div>Lift the code<span class="tag">2:48</span></div>
+    <div class="item on"><svg class="brush"></svg><div class="ring">3</div>Compile<span class="tag">1,284 / 2,960</span></div>
+    <div class="item dim"><div class="ring"></div>Link</div>
+    <div class="item dim"><div class="ring"></div>Shaders and textures</div>
+  </div>
+  <svg class="abs drawing" viewBox="0 0 480 400"></svg>
+  <div class="abs" style="left:704px;top:540px">
+    <div class="pct">54%<small>COMPILING</small></div>
+    <p style="margin:12px 0 0;font-family:'Source Sans 3';font-size:17px;color:#5b6b7d">The forest fills in as the game is built. About 6 minutes left.</p>
+  </div>
+  <div class="abs folio">Storybook 0.1.0 · building</div>
+  <div class="abs hints"><span><b>Y</b>Show Log</span><span><b>B</b>Stop</span></div>
+</section>
+
+<script>
+let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const R = (a, b) => a + rnd() * (b - a);
+const pick = a => a[Math.floor(rnd() * a.length)];
+
+function pine(cx, base, h, w, tiers) {
+  const top = base - h; let d = `M${cx} ${top}`; const P = [];
+  for (let i = 0; i < tiers; i++) { const t = (i + 1) / tiers, y = top + h * t * .92, hw = w / 2 * (.35 + .65 * t); P.push([cx + hw, y, cx + hw * .55, y - h * .06]); }
+  P.forEach(([x, y, ix, iy], i) => { d += ` Q${x - (x - cx) * .25} ${y - h * .08} ${x} ${y}`; if (i < tiers - 1) d += ` Q${(x + ix) / 2} ${y - h * .01} ${ix} ${iy + h * .02}`; });
+  d += ` L${cx + w * .05} ${base + 30} L${cx - w * .05} ${base + 30}`;
+  for (let i = tiers - 1; i >= 0; i--) {
+    const [x, y, ix, iy] = P[i], lx = 2 * cx - x, lix = 2 * cx - ix;
+    d += i < tiers - 1 ? ` L${lix} ${iy + h * .02} Q${(lx + lix) / 2} ${y - h * .01} ${lx} ${y}` : ` L${lx} ${y}`;
+    d += ` Q${lx + (cx - lx) * .25} ${y - h * .08} ` + (i > 0 ? `${2 * cx - P[i - 1][2]} ${P[i - 1][3] + h * .02}` : `${cx} ${top}`);
+  }
+  return d + 'Z';
+}
+
+// an irregular brush stroke: a ragged ribbon with a dry, tapered tail
+function brushPath(w, h) {
+  let top = `M6 ${h * .5}`, bot = '';
+  const n = 14;
+  for (let i = 0; i <= n; i++) { const x = 6 + (w - 26) * i / n; top += ` L${x.toFixed(1)} ${(h * .12 + R(-2, 3)).toFixed(1)}`; }
+  top += ` Q${w - 6} ${h * .18} ${w - 12} ${h * .5}`;
+  for (let i = n; i >= 0; i--) { const x = 6 + (w - 26) * i / n; bot += ` L${x.toFixed(1)} ${(h * .9 + R(-3, 2)).toFixed(1)}`; }
+  return top + bot + ' Z';
+}
+const TINTS = ['#7fa9a6', '#9cc0b4', '#6f9a93', '#b9d3dc', '#8fb3ad', '#5f8f7f', '#a9c7c4'];
+
+function frame(svg, variant) {
+  seed = 4 + variant;
+  let s = '';
+  // paper grain and a cool wash pooling at the edges
+  s += `<rect width="1280" height="800" filter="url(#paperTex)"/>`;
+  s += `<g filter="url(#wash)" opacity=".55">
+    <rect x="-80" y="-80" width="140" height="960" fill="#8fb3ad"/><rect x="1220" y="-80" width="140" height="960" fill="#9cc0b4"/>
+    <rect x="-80" y="-80" width="1440" height="100" fill="#b9d3dc"/><rect x="-80" y="770" width="1440" height="110" fill="#9cc0b4"/></g>`;
+  // the big pale silhouette on the right page: a pine stand and a moon, very faint (title and set-up)
+  if (variant !== 2) {
+    s += `<g fill="#cfdde0" opacity=".55">`;
+    s += `<circle cx="1010" cy="200" r="70" fill="#e3ebec"/>`;
+    for (const [x, h, w] of [[930, 420, 160], [1050, 520, 200], [1150, 380, 150], [860, 300, 110]]) s += `<path d="${pine(x, 800, h, w, 6)}"/>`;
+    s += `</g>`;
+  }
+  // leaves and ferns along the edges, thick in the corners, thinning to bare paper
+  const edge = [];
+  for (let i = 0; i < 140; i++) {
+    const side = pick(['l', 'l', 'r', 'r', 't', 'b', 'b']); let x, y;
+    const t = Math.pow(rnd(), 1.6);   // crowd toward the corners
+    if (side === 'l') { x = R(-10, 60); y = rnd() < .5 ? t * 400 : 800 - t * 400; }
+    if (side === 'r') { x = R(1220, 1290); y = rnd() < .5 ? t * 400 : 800 - t * 400; }
+    if (side === 't') { y = R(-10, 40); x = rnd() < .5 ? t * 640 : 1280 - t * 640; }
+    if (side === 'b') { y = R(760, 810); x = rnd() < .5 ? t * 640 : 1280 - t * 640; }
+    edge.push(`<use href="#${rnd() < .6 ? 'leafv' : 'leaf'}" x="${x}" y="${y}" width="${R(22, 46)}" height="${R(30, 60)}" transform="rotate(${R(0, 360)} ${x} ${y})" fill="${pick(TINTS)}" opacity="${R(.55, .9).toFixed(2)}"/>`);
+  }
+  s += edge.join('');
+  for (const [x, y, r, sc] of [[20, 800, 35, 1.3], [1262, 800, -35, 1.4], [20, 0, 150, 1.2], [1262, 0, -150, 1.3]])
+    s += `<use href="#fern" x="0" y="0" width="80" height="120" transform="translate(${x} ${y}) rotate(${r}) scale(${sc}) translate(-40 -120)" fill="#7fa9a6" color="#7fa9a6" opacity=".8"/>`;
+  for (const [x, y, r, sc, c] of [[1226, 760, 0, .8, '#6f9a93'], [60, 70, 200, .8, '#8fb3ad'], [1222, 52, 110, .7, '#9cc0b4'], [54, 754, -30, .7, '#7fa9a6']])
+    s += `<use href="#curl" width="120" height="120" transform="translate(${x} ${y}) rotate(${r}) scale(${sc}) translate(-60 -60)" color="${c}" opacity=".85"/>`;
+  // a soft white mist inside the border, so the page stays blank
+  s += `<ellipse cx="640" cy="400" rx="520" ry="300" fill="#eeebe3" filter="url(#mist)" opacity=".6"/>`;
+  // the gutter: a thin hand-cut vine between the pages
+  let vine = 'M620 150'; for (let y = 150; y < 690; y += 60) vine += ` Q${620 + (y % 120 ? 14 : -14)} ${y + 30} 620 ${y + 60}`;
+  s += `<path d="${vine}" fill="none" stroke="#9cc0b4" stroke-width="2" opacity=".7"/>`;
+  for (let y = 175; y < 690; y += 60) { const sgn = (y / 60) % 2 ? 1 : -1; s += `<use href="#leaf" x="${620 + sgn * 6}" y="${y}" width="16" height="22" transform="rotate(${sgn * 60} ${620 + sgn * 6} ${y})" fill="${pick(TINTS)}" opacity=".85"/>`; }
+  svg.innerHTML = s;
+}
+
+document.querySelectorAll('.screen').forEach((sc, i) => {
+  frame(sc.querySelector('svg.frame'), i);
+  sc.querySelectorAll('.item.on .brush').forEach(b => { b.setAttribute('viewBox', '0 0 412 54');
+    b.innerHTML = `<path d="${brushPath(412, 54)}" fill="#4f6a8a" filter="url(#rough)"/><circle cx="404" cy="27" r="4" fill="#4f6a8a"/><circle cx="398" cy="20" r="2.4" fill="#4f6a8a"/>`; });
+  sc.querySelectorAll('svg.bbrush').forEach(b => { b.setAttribute('viewBox', '0 0 130 44'); b.setAttribute('preserveAspectRatio', 'none');
+    b.innerHTML = `<path d="${brushPath(130, 44)}" fill="${b.dataset.c}" filter="url(#rough)"/>`; });
+});
+
+// the build's drawing: a stand of pines and the moon, inked in as the build goes (54 %)
+const dr = document.querySelector('svg.drawing');
+if (dr) { seed = 21; const p = .54; let s = '';
+  s += `<circle cx="330" cy="120" r="54" fill="none" stroke="#8593a3" stroke-width="1.6"/>`;
+  s += `<circle cx="330" cy="120" r="54" fill="#e3ebec" opacity=".7"/>`;
+  s += `<clipPath id="ground"><rect x="-20" y="0" width="520" height="383"/></clipPath><g clip-path="url(#ground)">`;
+  const trees = [[50, 150, 70], [115, 210, 88], [185, 175, 76], [250, 240, 100], [320, 190, 80], [385, 220, 90], [445, 150, 66]];
+  trees.forEach(([x, h, w], k) => { const done = k / trees.length < p; const partly = !done && (k - 1) / trees.length < p;
+    const d = pine(x, 380, h, w, 6);
+    if (done) s += `<path d="${d}" fill="${pick(['#9cc0b4', '#7fa9a6', '#8fb3ad'])}" opacity=".75"/>`;
+    s += `<path d="${d}" fill="none" stroke="#46586e" stroke-width="1.6" stroke-linejoin="round" ${done ? '' : partly ? 'stroke-dasharray="700" stroke-dashoffset="420"' : 'stroke-dasharray="3 7" opacity=".35"'}/>`;
+  });
+  s += `</g>`;
+  s += `<path d="M0 383 L480 383" fill="none" stroke="#46586e" stroke-width="1.6"/>`;
+  // the pen, where the line is being drawn
+  dr.innerHTML = s;
+}
+
+const want = new URLSearchParams(location.search).get('screen');
+if (want) { document.body.classList.add('single'); document.querySelectorAll('.screen').forEach(s => { if (s.dataset.screen !== want) s.remove(); }); }
+</script>
+</body>
+</html>
