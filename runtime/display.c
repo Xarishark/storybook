@@ -240,7 +240,7 @@ static int pace_try_lock(void) {
     double hz = (double)g_freq.QuadPart / g_vb_period, r = (double)g_pace_hz;      /* [Recomps#1] r: 60, or frame_rate above 60 */
     int k = (int)(hz / r + 0.5);
     double per = k ? hz / k : 0, off = k ? (per - r) / r : 1;
-    if (k >= 1 && k <= 8 && off > -0.011 && off < 0.011) {
+    if (k >= 1 && k <= 16 && off > -0.011 && off < 0.011) {
         printf("display: DISPLAY LOCK: %.3f Hz = %d refresh%s per game frame: the game runs at %.3f frames per second (%+.2f %% against %d), tick %.0f %% of a refresh after every %s vblank%c", hz, k, k > 1 ? "es" : "", per, off * 100.0,
                g_pace_hz, g_lock_phase * 100.0, k == 1 ? "" : k == 2 ? "second" : "k-th", 10);
         return k;
@@ -899,9 +899,10 @@ static void vsync_test_key(void) {
             key = 0;
             if (e && e[0]) { key = e[0]; first = 30; every = 5; sscanf(e + 1, ",%d,%d", &first, &every); if (every < 1) every = 1; }
         }
+        int hz = g_pace_hz > 0 ? g_pace_hz : 60, hold = (hz + 7) / 8;
         tick++;
-        if (key && down && tick - down >= 8) { keybd_event((BYTE)key, 0, KEYEVENTF_KEYUP, 0); down = 0; }
-        else if (key && !down && tick >= first * 60 && (tick - first * 60) % (every * 60) == 0 && ((tick % 600 == 0 ? (void)printf("display: test key wanted, window foreground: %d%c", GetForegroundWindow() == g_hwnd, 10) : (void)0), 1) && (GetForegroundWindow() == g_hwnd || (SetForegroundWindow(g_hwnd), GetForegroundWindow() == g_hwnd))) { keybd_event((BYTE)key, 0, 0, 0); down = tick; printf("display: test key %c pressed at frame tick %d%c", key, tick, 10); }
+        if (key && down && tick - down >= hold) { keybd_event((BYTE)key, 0, KEYEVENTF_KEYUP, 0); down = 0; }
+        else if (key && !down && tick >= first * hz && (tick - first * hz) % (every * hz) == 0 && ((tick % (10 * hz) == 0 ? (void)printf("display: test key wanted, window foreground: %d%c", GetForegroundWindow() == g_hwnd, 10) : (void)0), 1) && (GetForegroundWindow() == g_hwnd || (SetForegroundWindow(g_hwnd), GetForegroundWindow() == g_hwnd))) { keybd_event((BYTE)key, 0, 0, 0); down = tick; printf("display: test key %c pressed at frame tick %d%c", key, tick, 10); }
     }
 }
 
