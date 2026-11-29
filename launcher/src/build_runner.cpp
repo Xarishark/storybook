@@ -29,7 +29,6 @@ bool BuildRunner::start(const std::string& repo_dir, const std::vector<std::stri
 	current.clear();
 	failed.clear();
 	done.clear();
-	took.clear();
 	lines.clear();
 	partial.clear();
 	compiled = to_compile = 0;
@@ -97,8 +96,6 @@ void BuildRunner::line(const std::string& l)
 		if (size_t ok = rest.find(": ok"); ok != std::string::npos)
 		{
 			done.push_back(name);
-			std::string t = rest.substr(ok + 4);
-			took[name] = t.substr(std::min(t.size(), t.find_first_not_of(' ')));
 			current.clear();
 		}
 		else if (rest.find(": FAILED") != std::string::npos)

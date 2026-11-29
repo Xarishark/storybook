@@ -3,7 +3,6 @@
 #pragma once
 #include "platform.h"
 #include <ios>
-#include <map>
 #include <string>
 #include <vector>
 #include <sys/types.h>
@@ -26,7 +25,6 @@ public:
 	int exit_code = 0;                   // when it has ended
 	std::string current;                 // the step running now
 	std::vector<std::string> done;       // steps finished in this run
-	std::map<std::string, std::string> took;   // and how long each took, as the build says it
 	std::string failed;                  // the step that failed
 	std::vector<std::string> lines;      // the output, without the step lines
 	int compiled = 0, to_compile = 0;    // the compile step's progress ([n/total] in build/logs/compile.log), or which archive `textures` is at

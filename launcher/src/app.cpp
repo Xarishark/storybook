@@ -1233,14 +1233,7 @@ void App::refresh_build()
 				r.right = upper_str(phase_of(runner.current));
 		}
 		else if (all_done)
-		{
 			r.state = "done";
-			std::string t;
-			for (const std::string& s : g.steps)
-				if (runner.took.count(s))
-					t = runner.took.at(s);
-			r.right = !t.empty() ? t : "DONE";
-		}
 		steps.push_back(r);
 	}
 	if (const char* d = std::getenv("LAUNCHER_BUILD_DEMO"))
@@ -1249,7 +1242,7 @@ void App::refresh_build()
 		for (int i = 0; i < int(steps.size()); i++)
 		{
 			steps[i].state = i < n ? "done" : i == n ? "run" : "wait";
-			steps[i].right = i < n ? (i == 0 ? "0:08" : i == 1 ? "0:04" : "0:02") : i == n ? "242 / 448" : "";
+			steps[i].right = i == n ? "242 / 448" : "";
 		}
 		progress = std::clamp(float(n) / float(steps.size()) + 0.08f, 0.f, 1.f);
 		percent = int(progress * 100 + .5f);
@@ -1265,10 +1258,8 @@ void App::refresh_build()
 	build_aside = run ? "Step " + std::to_string(std::max(cur, 0) + 1) + " of " + std::to_string(BuildRunner::steps().size()) + " · " + minutes(now_seconds() - runner.started_at) + " elapsed"
 		: complete ? "The forest is complete. Your copy is ready to play."
 		: "The forest fills in as the game is built.";
-	if (run)
-		build_line = "The forest fills in as the game is built. Close the window any time; it resumes.";
-	else if (std::getenv("LAUNCHER_BUILD_DEMO"))
-		build_line = "The forest fills in as the game is built. Close the window any time; it resumes.";
+	if (run || std::getenv("LAUNCHER_BUILD_DEMO"))
+		build_line.clear();
 	else
 		build_line = complete ? (stale ? "Built by an older version. Rebuild to update." : "Built from your dump. Ready to play.")
 			: !runner.failed.empty() ? "The build stopped. Show the log to see why, then try again."
