@@ -97,13 +97,43 @@ pub fn is_game(img: &[u8]) -> bool {
 pub const HOST_OVERRIDES: &[(i64, &str)] = &[
     (0x710146f1b4, "frame_clock"),
     (0x71015835e0, "main_pass"),
+    (0x71015555e4, "gfx_setup"),       // Hw::cGraphicDevice::initialize: grow RT heap for non-16:9 aspects
+    (0x7101049220, "rt_pool_init"),    // main render-target pool setup: pass aspect-adjusted (w, h)
+    (0x7101049350, "rt_targets_init"), // main render-target creation: pass aspect-adjusted (w, h)
+    (0x710152840c, "cam_proj"),        // camera projection & frustum update: Hor+ (>16:9) / Vert+ (<16:9)
+    (0x7101583f80, "win_dims"),        // synthetic BL hook at 0x71015572f8: swapchain & active screen dims
+    (0x7101583f84, "crop_dims"),       // synthetic BL hook at 0x7100ffa9d0: per-frame window crop dims
+    (0x7101583f88, "ui_ortho"),        // synthetic BL hook at 0x710100262c: 2D UI/movie ortho cameras
 ];
+
+fn encode_bl(pc: i64, target: i64) -> Result<u32, String> {
+    let diff = target - pc;
+    if (diff & 3) != 0 || diff < -(1 << 27) || diff >= (1 << 27) {
+        return Err(format!("BL out of range: {:#x} -> {:#x}", pc, target));
+    }
+    Ok(0x9400_0000 | (((diff >> 2) as u32) & 0x03ff_ffff))
+}
+
+fn patch_word(im: &mut Image, addr: i64, expected: u32, replacement: u32) -> Result<(), String> {
+    let got = im.word(addr);
+    if got != expected {
+        return Err(format!(
+            "patch {:#x}: expected word {:#010x}, found {:#010x}",
+            addr, expected, got
+        ));
+    }
+    im.patches.insert(addr, replacement);
+    Ok(())
+}
 
 /// instruction patches of main, checked against the words the binary has (im.patches), and its frame counters
 pub fn patches(im: &mut Image) -> Result<(), String> {
     if !im.game {
         return Ok(());
     }
+    patch_word(im, 0x71015572f8, 0xb90063e8, encode_bl(0x71015572f8, 0x7101583f80)?)?;
+    patch_word(im, 0x7100ffa9d0, 0x1a880139, encode_bl(0x7100ffa9d0, 0x7101583f84)?)?;
+    patch_word(im, 0x710100262c, 0xb900b135, encode_bl(0x710100262c, 0x7101583f88)?)?;
     im.fps_counters = counters();
     Ok(())
 }

@@ -982,7 +982,14 @@ static float rs_xstretch(void) {
     if (v < 0) { const char *e = getenv("RECOMPS_ASPECT"); float a = e ? (float)atof(e) : 0.0f; v = a > 16.0f / 9.0f && a <= 8.0f ? a * 9.0f / 16.0f : 1.0f; }
     return v;
 }
-#define RS_ON (rs_scale() != 1.0f || rs_render_scale() != 1.0f || rs_xstretch() != 1.0f)
+/* [storybook] aspect ratios narrower than 16:9 (e.g. 16:10): the window keeps base width and expands height,
+ * so 16:9-class scene targets stretch vertically to match the window's height. */
+static float rs_ystretch(void) {
+    static float v = -1;
+    if (v < 0) { const char *e = getenv("RECOMPS_ASPECT"); float a = e ? (float)atof(e) : 0.0f; v = a >= 0.25f && a < 16.0f / 9.0f - 0.005f ? (16.0f / 9.0f) / a : 1.0f; }
+    return v;
+}
+#define RS_ON (rs_scale() != 1.0f || rs_render_scale() != 1.0f || rs_xstretch() != 1.0f || rs_ystretch() != 1.0f)
 #include "rs_pyramid.h"
 /* [Recomps#1] the screen size the classes derive from is the game's window texture (Bayonetta 2: 1280x720, the size it
  * renders at; Smash: 1920x1080): nvn_gl.c win_initialize tells it (nvn_vk_rs_base); 1280x720 before that. With Smash's
@@ -1020,8 +1027,10 @@ static int rs_screen_class(int w, int h) { return rs_extra_class(w, h) || rs_win
 /* [storybook] issue 118: the image size of a screen-class texture of game size gw x gh, of the picture's scale (post) or the scene's */
 static void rs_size(int gw, int gh, int post, int *w, int *h) {
     float base = post ? rs_scale() : rs_render_scale();
-    float sc = rs_extra_class(gw, gh) ? rs_extra_scale(base) : base, xs = rs_169_class(gw, gh) ? rs_xstretch() : 1.0f;
-    *w = (int)((float)gw * sc * xs + 0.5f); *h = (int)((float)gh * sc + 0.5f);
+    int is169 = rs_169_class(gw, gh);
+    float sc = rs_extra_class(gw, gh) ? rs_extra_scale(base) : base;
+    float xs = is169 ? rs_xstretch() : 1.0f, ys = is169 ? rs_ystretch() : 1.0f;
+    *w = (int)((float)gw * sc * xs + 0.5f); *h = (int)((float)gh * sc * ys + 0.5f);
     if (*w < 1) *w = 1; if (*h < 1) *h = 1;
 }
 /* A coordinate of the game's grid on a scaled image (nearest image texel edge, inside 0..max). */
@@ -2530,7 +2539,7 @@ static void resolve_sampler(int s, VStage *v, int i) {
     LONG64 rt0 = g_ptm_on > 0 ? tk() : 0;
     int r = u < 32 ? tex_lookup_h(nh, &t, &view, &sp, &m) : 0;
     if (g_ptm_on > 0) { LONG64 x = tk(); g_ptr[0] += x - rt0; rt0 = x; }
-    int is_movie = (r & 1) && t->b.format == 0x1 && t->b.target == 1 && t->b.height == g_rs_bh && t->b.width * 9 == t->b.height * 16;
+    int is_movie = (r & 1) && t->b.format == 0x1 && t->b.target == 1 && (t->b.height == g_rs_bh || t->b.width == g_rs_bw) && t->b.width * 9 == t->b.height * 16;
     if (is_movie && s == 1) g_movie_y = 1;      /* [storybook] a movie's Y plane */
     g_dtex[g_ndtex].view = g_dummy.v[dim]; g_dtex[g_ndtex].smp = g_smp_default; g_dtex[g_ndtex].layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     if (r & 1) {
@@ -5370,6 +5379,161 @@ static void rs_store_done(int drawn) {             /* the targets of the game's 
     g_oq_on = g_sf_oq;
     g_sf_draws += drawn;
 }
+/* [storybook] 2D UI backdrop expansion and HUD corner anchoring for non-16:9 aspect ratios (16:10, 21:9, 32:9, ...).
+ * h_ui_ortho expands the 0..1280 x 0..720 ortho camera symmetrically ([-pad_x..1280+pad_x] for >16:9,
+ * [-pad_y..720+pad_y] for <16:9) so 2D UI and 16:9 movies have 1:1 square pixels centered in the frame.
+ * Full-screen backdrops/parchment/fades expand edge-to-edge via c3; corner HUD elements anchor to the screen edges
+ * via c4 when hud_area = screen (!gfx_options()->hud_centre), and stay inside 16:9 when hud_area = 16:9. */
+static uint8_t g_uw_cb[512][256];
+static unsigned g_uw_cbn;
+static int g_uw_on;                     /* 0 = none, 1 = restored ubo[0][0], 2 = restored ubo[0][1] */
+static Range g_uw_keep;
+static int g_uw_sc_on, g_uw_sc_keep[4];
+static long long g_uw_frame = -1, g_uw_3d_frame = -1;
+static int g_uw_menu_bg;
+
+static void uw_write_cached(void *dst, const void *src, size_t n) {
+    memcpy(dst, src, n);
+    ring_inval_range((uint64_t)(uintptr_t)dst, n);
+}
+static int uw_vrange(const Cmd *m, int indexed, uint64_t *lo, uint64_t *hi) {
+    if (!indexed) {
+        uint64_t first = m->a[1], count = m->a[2];
+        if (!count || count > 4096) return 0;
+        *lo = first; *hi = first + count;
+        return 1;
+    }
+    unsigned t = (unsigned)m->a[1] < 3 ? (unsigned)m->a[1] : 1;
+    uint64_t count = m->a[2];
+    if (!count || count > 16384 || !m->a[3]) return 0;
+    const uint8_t *ib = (const uint8_t *)P(m->a[3]);
+    int32_t bv = (int32_t)m->a[4];
+    int64_t lo_s = 0x7fffffffll, hi_s = -1;
+    uint32_t rst = t == 0 ? 0xffu : t == 1 ? 0xffffu : 0xffffffffu;
+    for (uint64_t i = 0; i < count; i++) {
+        uint32_t idx = t == 0 ? ib[i] : t == 1 ? ((const uint16_t *)ib)[i] : ((const uint32_t *)ib)[i];
+        if (R.restart && idx == rst) continue;
+        int64_t v = (int64_t)idx + bv;
+        if (v < 0) return 0;
+        if (v < lo_s) lo_s = v;
+        if (v + 1 > hi_s) hi_s = v + 1;
+    }
+    if (hi_s <= lo_s || hi_s - lo_s > 4096) return 0;
+    *lo = (uint64_t)lo_s; *hi = (uint64_t)hi_s;
+    return 1;
+}
+static void uw2d_begin(const Cmd *m, int indexed) {
+    g_uw_on = 0; g_uw_sc_on = 0;
+    if (R.depth.tex) { g_uw_3d_frame = nvn_front_frame_next(); return; }
+    if (g_rs_bw <= 0 || g_rs_bh <= 0 || g_rs_bw * 9 == g_rs_bh * 16) return;
+    if (!R.prog[0] || R.ncol != 1 || !R.col[0].tex || !wintex_is(R.col[0].tex)) return;
+    Tex *t0 = NULL; View tv; SamplerParams sp;
+    int has_t0 = (tex_lookup(1, 0, &t0, &tv, &sp) & 1) != 0;
+    if (has_t0 && t0->b.format == 0x1 && t0->b.target == 1 &&
+        (t0->b.height == g_rs_bh || t0->b.width == g_rs_bw) && t0->b.width * 9 == t0->b.height * 16) return;
+    const Range *u0 = &R.ubo[0][0], *u1 = &R.ubo[0][1];
+    if (!u0->addr || u0->size < 0xc0 || u0->size > 256 || !u1->addr || u1->size < 0x78 || u1->size > 256) return;
+    const float *c3 = (const float *)P(u0->addr), *c4 = (const float *)P(u1->addr);
+    if (c3[44] != 0.0f || c3[45] != 0.0f || c3[46] != 0.0f || c3[47] != 1.0f) return;
+    if (fabsf(c4[28] - 1280.0f) > 1.0f || fabsf(c4[29] - 720.0f) > 1.0f) return;
+    double ra = (double)g_rs_bw / (double)g_rs_bh;
+    float pad_x = 0.0f, pad_y = 0.0f;
+    if (ra > 16.0 / 9.0) {
+        double vw = 720.0 * ra;
+        if (fabsf(c3[32] - (float)(2.0 / vw)) > 2e-5f) return;
+        pad_x = (float)((vw - 1280.0) * 0.5);
+    } else {
+        double vh = 1280.0 / ra;
+        if (fabsf(c3[37] + (float)(2.0 / vh)) > 2e-5f) return;
+        pad_y = (float)((vh - 720.0) * 0.5);
+    }
+    if (!R.vbuf[0].addr || R.vstream[0].stride < 16 || (R.vattr[0] & 0xff) != 0x2e ||
+        ((R.vattr[0] >> 8) & 31) != 0 || ((R.vattr[0] >> 14) & 0xffff) != 0) return;
+    uint64_t lo = 0, hi = 0, stride = R.vstream[0].stride;
+    if (!uw_vrange(m, indexed, &lo, &hi) || hi * stride > R.vbuf[0].size) return;
+    float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
+    const uint8_t *vb = (const uint8_t *)P(R.vbuf[0].addr);
+    for (uint64_t i = lo; i < hi; i++) {
+        const float *v = (const float *)(vb + i * stride);
+        float wx = c4[0] * v[0] + c4[1] * v[1] + c4[2] * v[2] + c4[3];
+        float wy = c4[4] * v[0] + c4[5] * v[1] + c4[6] * v[2] + c4[7];
+        if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+        if (wy < y0) y0 = wy; if (wy > y1) y1 = wy;
+    }
+    long long f = nvn_front_frame_next();
+    if (f != g_uw_frame) { g_uw_frame = f; g_uw_menu_bg = 0; }
+
+    /* Rule A: full-screen 1280x720 backdrop / parchment page / screen fade */
+    if (x0 <= 8.0f && x1 >= 1272.0f && y0 <= 8.0f && y1 >= 712.0f) {
+        if (has_t0 && t0->b.width >= 256 && c4[19] > 0.95f) g_uw_menu_bg = 1;
+        uint8_t tmp[256]; memcpy(tmp, c3, (size_t)u0->size);
+        ((float *)tmp)[32] = 2.0f / 1280.0f; ((float *)tmp)[35] = -1.0f;
+        ((float *)tmp)[37] = -2.0f / 720.0f; ((float *)tmp)[39] = 1.0f;
+        uint8_t *dst = g_uw_cb[g_uw_cbn++ & 511];
+        uw_write_cached(dst, tmp, (size_t)u0->size);
+        g_uw_keep = *u0; g_uw_on = 1;
+        R.ubo[0][0].addr = (uint64_t)(uintptr_t)dst;
+        return;
+    }
+    /* Rule B: full-width top/bottom edge strip (e.g. menu paper border gradient) */
+    if (x0 <= 8.0f && x1 >= 1272.0f && (y0 <= 8.0f || y1 >= 712.0f)) {
+        if (pad_x > 0.0f) {
+            uint8_t tmp[256]; memcpy(tmp, c3, (size_t)u0->size);
+            ((float *)tmp)[32] = 2.0f / 1280.0f; ((float *)tmp)[35] = -1.0f;
+            uint8_t *dst = g_uw_cb[g_uw_cbn++ & 511];
+            uw_write_cached(dst, tmp, (size_t)u0->size);
+            g_uw_keep = *u0; g_uw_on = 1;
+            R.ubo[0][0].addr = (uint64_t)(uintptr_t)dst;
+            return;
+        }
+    }
+
+    float dx = 0.0f, dy = 0.0f;
+    /* Rule C: top/bottom edge decorative trims on 16:10 menu pages */
+    if (pad_y > 0.0f && g_uw_menu_bg) {
+        if (y0 <= 2.0f && y1 <= 180.0f) dy = -pad_y;
+        else if (y1 >= 718.0f && y0 >= 540.0f) dy = pad_y;
+    }
+    /* Rule D: corner HUD & outer-corner loading icon anchoring when hud_area = screen (!hud_centre) */
+    if (dx == 0.0f && dy == 0.0f && !gfx_options()->hud_centre) {
+        if (x1 - x0 <= 96.0f && y1 - y0 <= 96.0f && x0 >= 1175.0f && y0 >= 615.0f) {
+            /* Outer bottom-right loading / autosave icon (swirl / quill) */
+            dx = pad_x; dy = pad_y;
+        }
+        if (dx == 0.0f && dy == 0.0f && g_uw_3d_frame == f && !g_uw_menu_bg) {
+            if (pad_x > 0.0f && (y1 < 260.0f || y0 > 500.0f)) {
+                if (x0 < 360.0f && x1 < 560.0f) dx = -pad_x;
+                else if (x1 > 920.0f && x0 > 720.0f) dx = pad_x;
+            }
+            if (pad_y > 0.0f) {
+                if (y0 < 180.0f && y1 < 280.0f && (x1 < 520.0f || x0 > 760.0f || y1 < 120.0f)) dy = -pad_y;
+                else if (y1 > 540.0f && y0 > 440.0f && (x1 < 520.0f || x0 > 760.0f || y0 > 600.0f)) dy = pad_y;
+            }
+        }
+    }
+    if (dx == 0.0f && dy == 0.0f) return;
+    uint8_t tmp[256]; memcpy(tmp, c4, (size_t)u1->size);
+    ((float *)tmp)[3] += dx;
+    ((float *)tmp)[7] += dy;
+    uint8_t *dst = g_uw_cb[g_uw_cbn++ & 511];
+    uw_write_cached(dst, tmp, (size_t)u1->size);
+    g_uw_keep = *u1; g_uw_on = 2;
+    R.ubo[0][1].addr = (uint64_t)(uintptr_t)dst;
+    if (R.have_scissor && (R.scissor[0] > 0 || R.scissor[1] > 0 || R.scissor[2] < g_rs_bw || R.scissor[3] < g_rs_bh)) {
+        memcpy(g_uw_sc_keep, R.scissor, sizeof g_uw_sc_keep);
+        g_uw_sc_on = 1;
+        double px_per_v = pad_x > 0.0f ? (double)g_rs_bh / 720.0 : (double)g_rs_bw / 1280.0;
+        R.scissor[0] += (int)floor((double)dx * px_per_v + 0.5);
+        R.scissor[1] += (int)floor((double)dy * px_per_v + 0.5);
+        R.dyn_dirty = 1;
+    }
+}
+static void uw2d_end(void) {
+    if (g_uw_on == 1) R.ubo[0][0] = g_uw_keep;
+    else if (g_uw_on == 2) R.ubo[0][1] = g_uw_keep;
+    g_uw_on = 0;
+    if (g_uw_sc_on) { memcpy(R.scissor, g_uw_sc_keep, sizeof R.scissor); g_uw_sc_on = 0; R.dyn_dirty = 1; }
+}
 static void exec(const Cmd *m, int depth) {
     const uint8_t *blob = BLOB(m);
     const uint64_t *a = m->a;
@@ -5587,7 +5751,7 @@ static void exec(const Cmd *m, int depth) {
         break;
     }
     case OP_DRAW_ARRAYS:
-        { LONG64 t0 = tk(); int ok = draw_prepare((unsigned)a[0]); g_tm[8] += tk() - t0; { int dtag = nvn_front_draw_tag(); if (dtag) dt_vk(dtag, nvn_front_draw_tag_next(), ok, m, 0, NULL); } shlog_draw(ok, m, 0); if (!ok) { R.frame_skipped++; nvn_front_count(1, 1); break; } }
+        { LONG64 t0 = tk(); uw2d_begin(m, 0); int ok = draw_prepare((unsigned)a[0]); uw2d_end(); g_tm[8] += tk() - t0; { int dtag = nvn_front_draw_tag(); if (dtag) dt_vk(dtag, nvn_front_draw_tag_next(), ok, m, 0, NULL); } shlog_draw(ok, m, 0); if (!ok) { R.frame_skipped++; nvn_front_count(1, 1); break; } }
         vkCmdDraw(R.cmd, (uint32_t)a[2], (uint32_t)a[4], (uint32_t)a[1], (uint32_t)a[3]);
         fsr_mv_commit(0, NULL, 0, VK_INDEX_TYPE_UINT16, (uint32_t)a[2], (uint32_t)a[4], (uint32_t)a[1], 0, (uint32_t)a[3], NULL);
         ckpt(2, NULL, NULL, NULL);
@@ -5608,7 +5772,7 @@ static void exec(const Cmd *m, int depth) {
         if (vrc_ib && vrc_use() && !vrc_cb_touch(a[3], ib_bytes)) ikept = vrc_ref(a[3], ib_bytes, &ib);
         else buf_ref(a[3], ib_bytes, (uint64_t)1 << t, &ib);    /* before the draw is prepared: a ring wrap submits */
         if (ikept) ikept->busy = R.serial + 2;
-        { LONG64 t0 = tk(); int ok = draw_prepare((unsigned)a[0]); g_tm[8] += tk() - t0; { int dtag = nvn_front_draw_tag(); if (dtag) dt_vk(dtag, nvn_front_draw_tag_next(), ok, m, 1, &ib); } shlog_draw(ok, m, 1); if (!ok) { R.frame_skipped++; nvn_front_count(1, 1); break; } }
+        { LONG64 t0 = tk(); uw2d_begin(m, 1); int ok = draw_prepare((unsigned)a[0]); uw2d_end(); g_tm[8] += tk() - t0; { int dtag = nvn_front_draw_tag(); if (dtag) dt_vk(dtag, nvn_front_draw_tag_next(), ok, m, 1, &ib); } shlog_draw(ok, m, 1); if (!ok) { R.frame_skipped++; nvn_front_count(1, 1); break; } }
         if (ikept) ikept->busy = R.serial + 1;
         VkIndexType it = t == 0 ? VK_INDEX_TYPE_UINT8_EXT : t == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
         if (!dsh_on() || !g_dsh_ib_ok || g_dsh_ib != ib.buf || g_dsh_iboff != ib.off || g_dsh_it != it) {
@@ -6703,7 +6867,7 @@ swap: ;
     VkFormat want = vt && (vt->fmt == VK_FORMAT_R8G8B8A8_SRGB || vt->fmt == VK_FORMAT_B8G8R8A8_SRGB) ? VK_FORMAT_B8G8R8A8_SRGB : VK_FORMAT_B8G8R8A8_UNORM;
     if (want != V.format.format) { cmd_wait_all(); swapchain_destroy(); V.format.format = want; printf("nvn_vk: swapchain format %d (the window texture's colour class)\n", (int)want); }
     hdr_shot_write();                              /* TEST ONLY: SB_HDR_SHOT */
-    if (V.swapchain && hdr_mode_want() != V.hdr) { cmd_wait_all(); swapchain_destroy(); InterlockedIncrement64(&g_vk_recreated); }      /* [Recomps#1] finding 147: Windows' HDR switch changed for this monitor */
+    if (V.swapchain && (hdr_mode_want() != V.hdr || swapchain_resized())) { cmd_wait_all(); swapchain_destroy(); InterlockedIncrement64(&g_vk_recreated); }      /* [Recomps#1] finding 147: HDR switch or window resize (Wayland never returns OUT_OF_DATE) */
     uint32_t index = 0;
     VkResult r = VK_SUCCESS;
     /* one pair of semaphores per present, 8 in turn: a semaphore handed to vkAcquireNextImageKHR must not still be waited

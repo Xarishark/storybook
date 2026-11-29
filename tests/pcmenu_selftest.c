@@ -148,6 +148,16 @@ int main(int argc, char **argv) {
     assert(gfx_ini_get("vsync", buf, sizeof buf) && !strcmp(buf, "clock"));
     assert(fabsf(gfx_options()->aspect_ratio - 21.0f / 9.0f) < 1e-5f && fabs(atof(getenv("RECOMPS_ASPECT")) - 21.0 / 9.0) < 1e-5);      /* <w>:<h>, handed on */
     assert(gfx_options()->hud_centre == 1 && !strcmp(getenv("RECOMPS_HUD_CENTRE"), "1"));
+    {   /* windowed size: picture shape at the file's height, scaled down to fit the screen */
+        int w, h;
+        gfx_window_size(0, 0, &w, &h); assert(w == gfx_options()->height * 21 / 9 && h == gfx_options()->height);
+        gfx_window_size(h, h, &w, &h); assert(w == gfx_options()->height && h == (gfx_options()->height * 9 + 10) / 21);
+        setenv("RECOMPS_ASPECT", "1.6", 1);
+        gfx_window_size(0, 0, &w, &h); assert(w == (int)(gfx_options()->height * 1.6 + 0.5) && h == gfx_options()->height);
+        setenv("RECOMPS_ASPECT", "2.333333", 1);
+    }
+    assert(gfx_option_set("hud_area", "screen") && gfx_options()->hud_centre == 0 && !strcmp(getenv("RECOMPS_HUD_CENTRE"), "0"));
+    assert(gfx_option_set("hud_area", "16:9") && gfx_options()->hud_centre == 1 && !strcmp(getenv("RECOMPS_HUD_CENTRE"), "1"));
     assert(!gfx_ini_get("aspect", buf, sizeof buf));
     assert(gfx_option_set("vsync", "off") && gfx_options()->present == 2);
     char *s = slurp(ini);
