@@ -2660,6 +2660,8 @@ static void set_dynamic_state(void) {
     memset(&n, 0, sizeof n);
     float x = R.have_viewport ? R.viewport[0] : 0, y = R.have_viewport ? R.viewport[1] : 0, w = R.have_viewport ? R.viewport[2] : (float)R.pass_w, h = R.have_viewport ? R.viewport[3] : (float)R.pass_h;
     if (R.pass_rs && R.have_viewport) { x *= R.pass_sx; w *= R.pass_sx; y *= R.pass_sy; h *= R.pass_sy; }      /* track O: the game's rectangle on the scaled image */
+    /* [storybook] the window's viewport on a 16:9 target of another shape (uw_snapshot: 2152x900 on 1600x900) is the whole target */
+    if (R.pass_rs && R.have_viewport && R.pass_sx != R.pass_sy && R.viewport[0] == 0 && R.viewport[1] == 0 && (int)R.viewport[2] == g_rs_bw && (int)R.viewport[3] == g_rs_bh) { x = y = 0; w = (float)R.pass_w; h = (float)R.pass_h; }
     n.vp.x = x; n.vp.y = y + h; n.vp.width = w; n.vp.height = -h; n.vp.minDepth = R.drange[0]; n.vp.maxDepth = R.drange[1];      /* NVN upper-left origin: clip y = +1 is row y (design, section 3) */
     if (n.vp.minDepth < 0) n.vp.minDepth = 0; if (n.vp.maxDepth > 1) n.vp.maxDepth = 1;
     int sx = R.have_scissor ? R.scissor[0] : 0, sy = R.have_scissor ? R.scissor[1] : 0, sw = R.have_scissor ? R.scissor[2] : R.pass_w, sh = R.have_scissor ? R.scissor[3] : R.pass_h;
@@ -5390,7 +5392,8 @@ static int g_uw_on;                     /* 0 = none, 1 = restored ubo[0][0], 2 =
 static Range g_uw_keep;
 static int g_uw_sc_on, g_uw_sc_keep[4];
 static long long g_uw_frame = -1, g_uw_3d_frame = -1;
-static int g_uw_menu_bg;
+static int g_uw_menu_bg, g_uw_layer;         /* this frame: a menu page was drawn / a full-screen layer (1) or a page frame's strip (2) was: what follows lies on a page, not on the game */
+__declspec(dllimport) extern volatile int game_cutscene_now;      /* game_shim_eh.c h_frame_clock */
 
 static void uw_write_cached(void *dst, const void *src, size_t n) {
     memcpy(dst, src, n);
@@ -5422,10 +5425,32 @@ static int uw_vrange(const Cmd *m, int indexed, uint64_t *lo, uint64_t *hi) {
     *lo = (uint64_t)lo_s; *hi = (uint64_t)hi_s;
     return 1;
 }
+/* [storybook] The page turn's snapshot: the game first copies its window into the 16:9 scene target (1600x900) with its
+ * full-screen pass, whose vertex constants c4[0..3] are the quad in clip space. It makes the quad as much wider as the
+ * window is than the target (2.69 = 2 * 2152 / 1600) under the window's viewport, so the old page was the window's left
+ * part, enlarged, for the whole turn. That target holds the whole picture here (rs_xstretch): the whole quad, and the
+ * whole target for its viewport (set_dynamic_state). The copies after it take the same part back and are left alone. */
+static void uw_snapshot(void) {
+    const Tex *ct = R.col[0].tex;
+    const Range *u = &R.ubo[0][1];
+    if (!rs_169_class(ct->b.width, ct->b.height) || !u->addr || u->size < 32 || u->size > 256) return;
+    const float *q = (const float *)P(u->addr);
+    float kx = (float)g_rs_bw / (float)ct->b.width, ky = (float)g_rs_bh / (float)ct->b.height;
+    if (q[0] != -1.0f || q[1] != 1.0f || fabsf(q[2] - 2.0f * kx) > 1e-3f || fabsf(q[3] + 2.0f * ky) > 1e-3f) return;
+    Tex *t0 = NULL; View tv; SamplerParams sp;
+    if (!(tex_lookup(1, 0, &t0, &tv, &sp) & 1) || !wintex_is(t0)) return;
+    uint8_t tmp[256]; memcpy(tmp, q, (size_t)u->size);
+    ((float *)tmp)[2] = 2.0f; ((float *)tmp)[3] = -2.0f;
+    uint8_t *dst = g_uw_cb[g_uw_cbn++ & 511];
+    uw_write_cached(dst, tmp, (size_t)u->size);
+    g_uw_keep = *u; g_uw_on = 2;
+    R.ubo[0][1].addr = (uint64_t)(uintptr_t)dst;
+}
 static void uw2d_begin(const Cmd *m, int indexed) {
     g_uw_on = 0; g_uw_sc_on = 0;
     if (R.depth.tex) { g_uw_3d_frame = nvn_front_frame_next(); return; }
     if (g_rs_bw <= 0 || g_rs_bh <= 0 || g_rs_bw * 9 == g_rs_bh * 16) return;
+    if (R.prog[0] && R.ncol == 1 && R.col[0].tex && !wintex_is(R.col[0].tex)) uw_snapshot();
     if (!R.prog[0] || R.ncol != 1 || !R.col[0].tex || !wintex_is(R.col[0].tex)) return;
     Tex *t0 = NULL; View tv; SamplerParams sp;
     int has_t0 = (tex_lookup(1, 0, &t0, &tv, &sp) & 1) != 0;
@@ -5461,11 +5486,12 @@ static void uw2d_begin(const Cmd *m, int indexed) {
         if (wy < y0) y0 = wy; if (wy > y1) y1 = wy;
     }
     long long f = nvn_front_frame_next();
-    if (f != g_uw_frame) { g_uw_frame = f; g_uw_menu_bg = 0; }
+    if (f != g_uw_frame) { g_uw_frame = f; g_uw_menu_bg = g_uw_layer = 0; }
 
     /* Rule A: full-screen 1280x720 backdrop / parchment page / screen fade */
     if (x0 <= 8.0f && x1 >= 1272.0f && y0 <= 8.0f && y1 >= 712.0f) {
         if (has_t0 && t0->b.width >= 256 && c4[19] > 0.95f) g_uw_menu_bg = 1;
+        if (c4[19] > 0.02f) g_uw_layer |= 1;
         uint8_t tmp[256]; memcpy(tmp, c3, (size_t)u0->size);
         ((float *)tmp)[32] = 2.0f / 1280.0f; ((float *)tmp)[35] = -1.0f;
         ((float *)tmp)[37] = -2.0f / 720.0f; ((float *)tmp)[39] = 1.0f;
@@ -5477,6 +5503,7 @@ static void uw2d_begin(const Cmd *m, int indexed) {
     }
     /* Rule B: full-width top/bottom edge strip (e.g. menu paper border gradient) */
     if (x0 <= 8.0f && x1 >= 1272.0f && (y0 <= 8.0f || y1 >= 712.0f)) {
+        g_uw_layer |= 2;
         if (pad_x > 0.0f) {
             uint8_t tmp[256]; memcpy(tmp, c3, (size_t)u0->size);
             ((float *)tmp)[32] = 2.0f / 1280.0f; ((float *)tmp)[35] = -1.0f;
@@ -5496,11 +5523,13 @@ static void uw2d_begin(const Cmd *m, int indexed) {
     }
     /* Rule D: corner HUD & outer-corner loading icon anchoring when hud_area = screen (!hud_centre) */
     if (dx == 0.0f && dy == 0.0f && !gfx_options()->hud_centre) {
-        if (x1 - x0 <= 96.0f && y1 - y0 <= 96.0f && x0 >= 1175.0f && y0 >= 615.0f) {
+        if (x1 - x0 <= 96.0f && y1 - y0 <= 96.0f && x0 >= 1175.0f && y0 >= 615.0f && !(g_uw_layer & 2)) {      /* not a page frame's own corner */
             /* Outer bottom-right loading / autosave icon (swirl / quill) */
             dx = pad_x; dy = pad_y;
         }
-        if (dx == 0.0f && dy == 0.0f && g_uw_3d_frame == f && !g_uw_menu_bg) {
+        /* the HUD lies on the game: not in a cutscene (the storybook's text belongs to its page in the middle), and not
+         * what is drawn on a full-screen layer or inside a page frame (a tutorial page, the picture-book frame) */
+        if (dx == 0.0f && dy == 0.0f && g_uw_3d_frame == f && !g_uw_layer && !game_cutscene_now) {
             if (pad_x > 0.0f && (y1 < 260.0f || y0 > 500.0f)) {
                 if (x0 < 360.0f && x1 < 560.0f) dx = -pad_x;
                 else if (x1 > 920.0f && x0 > 720.0f) dx = pad_x;
