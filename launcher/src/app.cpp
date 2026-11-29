@@ -88,6 +88,14 @@ const std::vector<SettingDef>& setting_defs()
 		{"button_prompts", "Button prompts", "Auto follows what you use",
 			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 2, nullptr, "/controllers.ini", "general"},
 		{"swap_confirm", "Swap Confirm", "Menus only: B confirms, A goes back", {{"off", "Off"}, {"on", "On"}}, 2, nullptr, "/controllers.ini", "general"},
+		{"layout", "Face buttons", "Position (Switch) or printed letter on pads",
+			{{"auto", "Auto"}, {"positional", "Position"}, {"labels", "Printed letter"}}, 2, nullptr, "/controllers.ini", "general"},
+		{"input", "Input devices", "Pads, keyboard + mouse, or both together",
+			{{"both", "Both"}, {"keyboard", "Keyboard only"}, {"controller", "Controller only"}}, 2, nullptr, "/controllers.ini", "general"},
+		{"mouse_camera", "Mouse right stick", "Steer Cheshire with the mouse in addition to keys",
+			{{"off", "Off"}, {"on", "On"}}, 2, nullptr, "/controllers.ini", "keyboard"},
+		{"mouse_invert_y", "Mouse invert Y", "Flip vertical mouse right-stick direction",
+			{{"off", "Off"}, {"on", "On"}}, 2, nullptr, "/controllers.ini", "keyboard"},
 	};
 	return d;
 }

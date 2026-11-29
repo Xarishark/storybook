@@ -216,7 +216,7 @@
 		<p>The game's PC Settings panel (F1, or Start + Select) has these settings too, and more.</p>
 		<p data-if="tab == 0">The window, the display and the frame rate.</p>
 		<p data-if="tab == 1">What the game draws and how sharply.</p>
-		<p data-if="tab == 2">Prompts and menu buttons.</p>
+		<p data-if="tab == 2">Prompts, input devices and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings (F1 / Start + Select) or config/controllers.ini.</p>
 		<p class="small" data-if="tab == 1">{{ tex_note }}</p>
 	</div>
 	<div class="tabs">

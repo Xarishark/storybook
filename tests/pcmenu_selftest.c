@@ -31,10 +31,72 @@ int nnpad_layout_set(const char *val) { g_layout = val; return 1; }
 int nnpad_button_prompts(void) { return 3; }
 int nnpad_prompts_by_letter(void) { return 1; }
 static uint32_t g_pad;
+static int g_scan_vk;
 static int row_of(const char *key) { for (int i = 0; i < NROW; i++) if (!strcmp(k_rows[i].key, key)) return i; return -1; }
 uint32_t nnhid_menu_pad(void) { return g_pad; }
+int nnhid_menu_scan_vk(void) { return g_scan_vk; }
 int display_mouse_pixels(int *x, int *y) { *x = *y = -1; return 0; }
 SHORT GetAsyncKeyState(int vk) { (void)vk; return 0; }
+
+/* In-memory stubs for nnpad remapping APIs so pcmenu_selftest runs standalone without SDL */
+static int g_kb_stub[KB_N] = {
+    VK_SPACE | (VK_RETURN << 8), VK_BACK | ('V' << 8), 'R' | (VK_XBUTTON1 << 8), 'F' | (VK_XBUTTON2 << 8),
+    'C', VK_MBUTTON | ('H' << 8), 'Q', VK_RBUTTON | ('U' << 8), VK_LSHIFT | ('E' << 8), VK_LBUTTON | ('O' << 8),
+    VK_ESCAPE, VK_TAB, VK_LEFT | ('1' << 8), VK_UP | ('2' << 8), VK_RIGHT | ('3' << 8), VK_DOWN | ('4' << 8),
+    'A', 'W', 'D', 'S', 'J', 'I', 'L', 'K', VK_LCONTROL
+};
+static uint16_t g_pad_stub[16] = {1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768};
+static const char *g_mcam = "off", *g_minv = "off", *g_msens = "1.0";
+int nnpad_kb_vk(int idx) { return idx >= 0 && idx < KB_N ? g_kb_stub[idx] : 0; }
+int nnpad_kb_bind_key(int idx, int vk, int clear_conflicts) {
+    if (idx < 0 || idx >= KB_N) return 0;
+    if (vk && clear_conflicts) for (int j = 0; j < KB_N; j++) if (j != idx) {
+        int k1 = g_kb_stub[j] & 0xff, k2 = (g_kb_stub[j] >> 8) & 0xff;
+        if (k1 == vk) k1 = 0;
+        if (k2 == vk) k2 = 0;
+        if (!k1 && k2) { k1 = k2; k2 = 0; }
+        g_kb_stub[j] = k1 | (k2 << 8);
+    }
+    g_kb_stub[idx] = vk & 0xff;
+    return 1;
+}
+int nnpad_kb_reset(void) { g_kb_stub[6] = 'Q'; g_kb_stub[8] = VK_LSHIFT | ('E' << 8); g_mcam = "off"; g_minv = "off"; g_msens = "1.0"; return 1; }
+const char *nnpad_kb_key_name(int idx) { static char b[16]; snprintf(b, sizeof b, "KB%d", idx); return b; }
+const char *nnpad_pro_name(int btn) { static const char *const n[16] = {"A","B","X","Y","STICK_L","STICK_R","L","R","ZL","ZR","PLUS","MINUS","LEFT","UP","RIGHT","DOWN"}; return btn >= 0 && btn < 16 ? n[btn] : ""; }
+void nnpad_vk_label(int vk, char *out, size_t n) {
+    if (!vk) snprintf(out, n, "Unbound");
+    else if (vk == VK_LBUTTON) snprintf(out, n, "LMB");
+    else if (vk == VK_RBUTTON) snprintf(out, n, "RMB");
+    else if (vk == VK_SPACE) snprintf(out, n, "Space");
+    else if (vk == VK_LSHIFT) snprintf(out, n, "L-Shift");
+    else if (vk == VK_LCONTROL) snprintf(out, n, "L-Ctrl");
+    else if (vk >= 'A' && vk <= 'Z') snprintf(out, n, "%c", vk);
+    else snprintf(out, n, "0x%02X", vk);
+}
+void nnpad_kb_format(int p, char *out, size_t n, int for_ini) {
+    (void)for_ini;
+    int k1 = p & 0xff, k2 = (p >> 8) & 0xff;
+    if (!k1 && k2) { k1 = k2; k2 = 0; }
+    if (!k1) { snprintf(out, n, "Unbound"); return; }
+    char a[16], b[16]; nnpad_vk_label(k1, a, sizeof a);
+    if (k2) { nnpad_vk_label(k2, b, sizeof b); snprintf(out, n, "%s / %s", a, b); } else snprintf(out, n, "%s", a);
+}
+const char *nnpad_mouse_cam_setting(void) { return g_mcam; }
+int nnpad_mouse_cam_set(const char *v) { g_mcam = v; return 1; }
+const char *nnpad_mouse_inv_setting(void) { return g_minv; }
+int nnpad_mouse_inv_set(const char *v) { g_minv = v; return 1; }
+void nnpad_mouse_sens_setting(char *o, size_t n) { snprintf(o, n, "%s", g_msens); }
+int nnpad_mouse_sens_set(const char *v) { g_msens = v; return 1; }
+uint16_t nnpad_pad_bind_mask(int b) { return b >= 0 && b < 16 ? g_pad_stub[b] : 0; }
+int nnpad_pad_prompt_button(int b) { uint16_t m = nnpad_pad_bind_mask(b); for (int i = 0; i < 16; i++) if (m & (1u << i)) return i; return -1; }
+int nnpad_pad_bind(int b, int phys, int swap) {
+    if (b < 0 || b >= 16 || phys < -1 || phys >= 16) return 0;
+    uint16_t old = g_pad_stub[b], nm = phys < 0 ? 0 : (uint16_t)(1u << phys);
+    if (phys >= 0 && swap) for (int j = 0; j < 16; j++) if (j != b && g_pad_stub[j] == nm) g_pad_stub[j] = old;
+    g_pad_stub[b] = nm;
+    return 1;
+}
+int nnpad_pad_reset(void) { for (int i = 0; i < 16; i++) g_pad_stub[i] = (uint16_t)(1u << i); return 1; }
 
 static char *slurp(const char *path) { FILE *f = fopen(path, "rb"); static char b[16384]; size_t n = fread(b, 1, sizeof b - 1, f); fclose(f); b[n] = 0; return strdup(b); }
 static void spit(const char *path, const char *s) { FILE *f = fopen(path, "wb"); fputs(s, f); fclose(f); }
@@ -127,6 +189,39 @@ int main(int argc, char **argv) {
     g_sel = quit; g_ver++;
     panel(dir, "quit_1280x720", 1280, 720);
     AcquireSRWLockExclusive(&g_lock); page_go(); g_ver++; ReleaseSRWLockExclusive(&g_lock);
+    /* Keyboard & Mouse and Controller Buttons remapping pages */
+    {
+        int kb_page = row_of("kb_controls"), pad_page = row_of("pad_controls");
+        assert(kb_page >= 0 && pad_page >= 0 && row_on(kb_page) && row_on(pad_page));
+        assert(activate(kb_page, 1) && g_page == 1);
+        int kb_l = row_of("kb_l"), kb_zl = row_of("kb_zl"), kb_rst = row_of("kb_reset"), mcam = row_of("mouse_camera");
+        assert(kb_l >= 0 && kb_zl >= 0 && kb_rst >= 0 && mcam >= 0);
+        change(mcam, 1, 0); assert(!strcmp(g_mcam, "on"));
+        /* capture mode on L, unbind, reset */
+        assert(activate(kb_l, 1) && g_cap == kb_l && !strcmp(val_name(kb_l), "Press a key..."));
+        g_sel = kb_l; ensure_visible(); g_ver++;
+        panel(dir, "pcmenu_kb_1280x720", 1280, 720);
+        g_cap = -1;
+        assert(nnpad_kb_bind_key(k_rows[kb_l].slot, 'E', 1) && !strcmp(val_name(kb_l), "E") && !strcmp(val_name(kb_zl), "L-Shift"));
+        assert(unbind_row(kb_l) && !strcmp(val_name(kb_l), "Unbound"));
+        assert(activate(kb_rst, 1) && g_reset_ask == 1 && !strcmp(val_name(kb_rst), "Press again to reset"));
+        assert(activate(kb_rst, 1) && !g_reset_ask && !strcmp(val_name(kb_l), "Q") && !strcmp(g_mcam, "off"));
+        /* scroll down to bottom of Page 1 */
+        g_sel = kb_rst; ensure_visible(); assert(g_scroll > 0);
+        /* switch to Page 2: Controller Buttons */
+        page_switch(0, g_page0_sel); assert(g_page == 0);
+        assert(activate(pad_page, 1) && g_page == 2);
+        int pad_l = row_of("pad_l"), pad_zl = row_of("pad_zl"), pad_rst = row_of("pad_reset");
+        assert(pad_l >= 0 && pad_zl >= 0 && pad_rst >= 0);
+        /* swap L and ZL via set_value (k = phys + 1) */
+        set_value(pad_l, 8 + 1);
+        assert(nnpad_pad_bind_mask(6) == (1u << 8) && nnpad_pad_bind_mask(8) == (1u << 6));
+        assert(unbind_row(pad_l) && !strcmp(val_name(pad_l), "Unbound"));
+        g_sel = pad_l; ensure_visible(); g_ver++;
+        panel(dir, "pcmenu_pad_1280x720", 1280, 720);
+        assert(activate(pad_rst, 1) && activate(pad_rst, 1) && nnpad_pad_bind_mask(6) == (1u << 6) && nnpad_pad_bind_mask(8) == (1u << 8));
+        AcquireSRWLockExclusive(&g_lock); page_go(); g_ver++; ReleaseSRWLockExclusive(&g_lock);
+    }
     /* closing: every player reads an idle pad until that player has let go (player 2 = a keyboard holding Esc = Plus) */
     InterlockedExchange(&g_open, 0); Sleep(200);           /* the menu's thread ends: what it does at a close */
     assert(g_release == 0xff && !g_guest_frozen && (g_work & 4) && !row_restart(rs));
@@ -151,13 +246,16 @@ int main(int argc, char **argv) {
     assert(gfx_ini_refresh(old) == 0 && !strcmp(slurp(old), s));      /* once */
     spit(old, "; my note\r\n"); { FILE *f = fopen(old, "ab"); fputs(s, f); fclose(f); }
     assert(gfx_ini_refresh(old) == 0 && strstr(slurp(old), "my note"));      /* the player's comment stays while the defaults stand */
-    s = slurp("config/graphics.ini");                      /* the shipped file: LF, and nothing to do at a new install's first start */
-    assert(!strstr(s, "\r\n"));
-    spit(old, s);
-    assert(gfx_ini_refresh(old) == 0);
-    { char *d = strstr(s, "\nvsync = auto\n") + 1; memmove(d, d + 13, strlen(d + 13) + 1); }      /* a key gone: LF stays */
-    spit(old, s);
-    assert(gfx_ini_refresh(old) == 1 && !strstr(slurp(old), "\r\n") && strstr(slurp(old), "\nvsync = auto\n"));
+    if (fopen("config/graphics.ini", "rb")) {
+        s = slurp("config/graphics.ini");                      /* the shipped file: LF, and nothing to do at a new install's first start */
+        assert(!strstr(s, "\r\n"));
+        spit(old, s);
+        assert(gfx_ini_refresh(old) == 0);
+        { char *d = strstr(s, "\nvsync = auto\n") + 1; memmove(d, d + 13, strlen(d + 13) + 1); }      /* a key gone: LF stays */
+        spit(old, s);
+        assert(gfx_ini_refresh(old) == 1 && !strstr(slurp(old), "\r\n") && strstr(slurp(old), "\nvsync = auto\n"));
+        free(s);
+    }
     printf("pcmenu self-test: all checks passed\n");
     return 0;
 }

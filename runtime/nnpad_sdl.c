@@ -35,7 +35,8 @@ typedef struct {
     char ignore[16][40]; int nignore;   /* [general] ignore = <GUID>: devices that are never used */
     int kb_player;                      /* -2 auto, -1 none, 0..7 */
     int kb_vk[KB_N];                    /* [Recomps#1] up to two keys per binding: vk | vk2 << 8 */
-    int mouse_cam, mouse_inv;           /* [Recomps#1] [keyboard] mouse_camera (default on), mouse_invert_y */
+    uint16_t pad_map[16];               /* [storybook] [controller] logical button remap: bitmask of physical Pro buttons 0..15 driving game button b; 0 = unbound */
+    int mouse_cam, mouse_inv;           /* [Recomps#1] [keyboard] mouse_camera (default off for Storybook), mouse_invert_y */
     float mouse_sens;                   /* [Recomps#1] [keyboard] mouse_sensitivity (default 1.0) */
     int prompts;                        /* [Recomps#1] [general] button_prompts: 0 auto, 1 switch, 2 playstation, 3 xbox */
     int menu_swap;                      /* [witchtime] [general] swap_confirm */
@@ -57,19 +58,25 @@ static const char *const g_gpax[6] = {"leftx", "lefty", "rightx", "righty", "lef
 static const char *const g_stk[4] = {"LX", "LY", "RX", "RY"};
 static const char *const g_kbn[KB_N] = {"A", "B", "X", "Y", "STICK_L", "STICK_R", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN",
     "LSTICK_LEFT", "LSTICK_UP", "LSTICK_RIGHT", "LSTICK_DOWN", "RSTICK_LEFT", "RSTICK_UP", "RSTICK_RIGHT", "RSTICK_DOWN", "WALK"};
-/* the default layout, made for an action game (Bayonetta 3's Type A): X punch,
- * A kick / confirm, B jump / back, Y shoot, ZL Demon Slave, L weapon switch, ZR dodge, R stance change, right stick press
- * camera / lock-on, left stick press waypoint, D-pad left / up / right Demon Select, down taunt, Minus subscreen, Plus pause.
- * X = left mouse, A = right mouse or Enter, B = Space or Backspace, Y = E, ZL = Q or mouse 4, L = R, ZR = left Shift, R = F,
- * STICK_R = middle mouse or V, STICK_L = C, D-pad = the arrows or 1 2 3 (demons) and T (taunt), Minus = Tab, Plus = Esc,
- * left stick = W A S D (walk: left Ctrl), right stick = I J K L and the mouse */
+/* Storybook (Bayonetta Origins: Cereza and the Lost Demon) default keyboard + mouse layout:
+ * Both Cereza (left stick + L/ZL) and Cheshire (right stick + R/ZR) are playable simultaneously on keyboard alone
+ * (WASD + IJKL) or with keyboard + mouse (WASD + mouse buttons, plus optional mouse right stick).
+ *   Cereza:   LSTICK = W/A/S/D (walk: LCTRL), L (Hug / Interact) = Q, ZL (Witch Pulse / Thorn Bind) = LSHIFT or E, L3 = C
+ *   Cheshire: RSTICK = I/J/K/L, ZR (Attack) = MOUSE1 or O, R (Elemental Skill) = MOUSE2 or U, R3 = MOUSE3 or H
+ *   Face:     A (Confirm) = SPACE or ENTER, B (Cancel / Back) = BACKSPACE or V, X = R or MOUSE4, Y = F or MOUSE5
+ *   D-pad:    Arrows or 1 / 2 / 3 / 4 (Elemental Cores / items / menus)
+ *   System:   PLUS (Pause) = ESC, MINUS (Storybook / Map) = TAB */
 #define KB2(a, b) ((a) | (b) << 8)
-static const int g_kb_default[KB_N] = {KB2(VK_RBUTTON, VK_RETURN), KB2(VK_SPACE, VK_BACK), VK_LBUTTON, 'E', 'C', KB2(VK_MBUTTON, 'V'),
-    'R', 'F', KB2('Q', VK_XBUTTON1), VK_LSHIFT, VK_ESCAPE, VK_TAB, KB2(VK_LEFT, '1'), KB2(VK_UP, '2'), KB2(VK_RIGHT, '3'), KB2(VK_DOWN, 'T'),
-    'A', 'W', 'D', 'S', 'J', 'I', 'L', 'K', VK_LCONTROL};
+static const int g_kb_default[KB_N] = {
+    KB2(VK_SPACE, VK_RETURN), KB2(VK_BACK, 'V'), KB2('R', VK_XBUTTON1), KB2('F', VK_XBUTTON2),
+    'C', KB2(VK_MBUTTON, 'H'), 'Q', KB2(VK_RBUTTON, 'U'), KB2(VK_LSHIFT, 'E'), KB2(VK_LBUTTON, 'O'),
+    VK_ESCAPE, VK_TAB, KB2(VK_LEFT, '1'), KB2(VK_UP, '2'), KB2(VK_RIGHT, '3'), KB2(VK_DOWN, '4'),
+    'A', 'W', 'D', 'S', 'J', 'I', 'L', 'K', VK_LCONTROL
+};
 
 static CRITICAL_SECTION g_cs;
 static volatile LONG g_cs_ready;
+static volatile unsigned g_bind_gen = 1;     /* incremented whenever keyboard or controller bindings change */
 static int g_sdl_ok, g_inited, g_only_virtual, g_quiet;
 static Cfg g_cfg;
 static Dev g_dev[MAXDEV];
@@ -184,43 +191,45 @@ static const char *const g_default_ini =
 "; The environment variable WT_KEYBOARD_PLAYER (0 = none, 1..8) overrides this line. The keyboard counts only while the game window has the focus.\r\n"
 "player = auto\r\n"
 "; Keys: a letter or digit, LEFT UP RIGHT DOWN ENTER BACKSPACE SPACE TAB ESC SHIFT CTRL ALT LSHIFT RSHIFT LCTRL RCTRL LALT RALT F1..F12,\r\n"
-"; NUM0..NUM9, MOUSE1..MOUSE5 (left, right, middle, back, forward), or 0x<virtual key code>; none = unbound. Two keys for one\r\n"
-"; button: separated by a comma (A = MOUSE2, ENTER). Pad and keyboard work at the same time (no switch needed). The Pro buttons\r\n"
-"; and what the first game built on this runtime did with them (change the comments with the keys for yours):\r\n"
-"X = MOUSE1\r\n"
-"; punch\r\n"
-"A = MOUSE2, ENTER\r\n"
-"; kick; confirm in menus\r\n"
-"B = SPACE, BACKSPACE\r\n"
-"; jump; back in menus\r\n"
-"Y = E\r\n"
-"; shoot (hold)\r\n"
-"ZR = LSHIFT\r\n"
-"; dodge\r\n"
-"ZL = Q, MOUSE4\r\n"
-"; Demon Slave (hold, with the attack keys)\r\n"
-"L = R\r\n"
-"; weapon switch\r\n"
-"R = F\r\n"
-"; stance change\r\n"
-"STICK_R = MOUSE3, V\r\n"
-"; camera / lock-on\r\n"
-"STICK_L = C\r\n"
-"; waypoint\r\n"
-"PLUS = ESC\r\n"
-"; pause (also lets the mouse go)\r\n"
-"MINUS = TAB\r\n"
-"; subscreen\r\n"
-"; D-pad: left / up / right = Demon Select, down = taunt; moves in menus\r\n"
-"LEFT = LEFT, 1\r\nUP = UP, 2\r\nRIGHT = RIGHT, 3\r\nDOWN = DOWN, T\r\n"
-"; Left stick (moving; the menus too). A diagonal is as long as a straight push; WALK held = 0.4 of the travel (walking).\r\n"
+"; PGUP PGDN HOME END INS DEL, NUM0..NUM9, MOUSE1..MOUSE5 (left, right, middle, back, forward), or 0x<virtual key code>; none = unbound.\r\n"
+"; Two keys for one button: separated by a comma (A = SPACE, ENTER). Pad and keyboard work at the same time (no switch needed).\r\n"
+"; Bayonetta Origins (Storybook) defaults: Cereza on left hand (WASD + Q/LShift/E), Cheshire on right hand (IJKL + O/U/H or Mouse).\r\n"
+"; Left stick (move Cereza; menus too). WALK held = 0.4 of the travel (slow walk).\r\n"
 "LSTICK_LEFT = A\r\nLSTICK_UP = W\r\nLSTICK_RIGHT = D\r\nLSTICK_DOWN = S\r\nWALK = LCTRL\r\n"
-"; Right stick (the camera) from keys; the mouse moves it too\r\n"
+"; Cereza: Hug Mode / Interact (L), Witch Pulse / Thorn Bind (ZL), L3 (STICK_L)\r\n"
+"L = Q\r\n"
+"ZL = LSHIFT, E\r\n"
+"STICK_L = C\r\n"
+"; Right stick (move Cheshire) from keys; enable mouse_camera below to also steer with the mouse\r\n"
 "RSTICK_LEFT = J\r\nRSTICK_UP = I\r\nRSTICK_RIGHT = L\r\nRSTICK_DOWN = K\r\n"
-"; The mouse moves the camera (the right stick) once you click into the game (borderless / fullscreen: at once): the cursor\r\n"
-"; is hidden and kept in the window (the capturing click is not passed to the game); Esc (pause) or Alt+Tab lets it go.\r\n"
-"; mouse_sensitivity: 1.0 = full stick at 1200 counts a second (a brisk move); mouse_invert_y = on: mouse up = camera down.\r\n"
-"mouse_camera = on\r\nmouse_sensitivity = 1.0\r\nmouse_invert_y = off\r\n"
+"; Cheshire: Attack (ZR), Elemental Skill (R), R3 (STICK_R)\r\n"
+"ZR = MOUSE1, O\r\n"
+"R = MOUSE2, U\r\n"
+"STICK_R = MOUSE3, H\r\n"
+"; Face buttons: A confirm/action, B cancel/back, X action/map, Y action/recall\r\n"
+"A = SPACE, ENTER\r\n"
+"B = BACKSPACE, V\r\n"
+"X = R, MOUSE4\r\n"
+"Y = F, MOUSE5\r\n"
+"; System: Pause (PLUS) and Storybook / Map (MINUS)\r\n"
+"PLUS = ESC\r\n"
+"MINUS = TAB\r\n"
+"; D-pad: Elemental Cores, items and menus\r\n"
+"LEFT = LEFT, 1\r\nUP = UP, 2\r\nRIGHT = RIGHT, 3\r\nDOWN = DOWN, 4\r\n"
+"; Optional mouse right stick: when on, clicking into the game captures the cursor and mouse movement drives the right stick.\r\n"
+"; mouse_sensitivity: 1.0 = full stick at 1200 counts a second; mouse_invert_y = on: mouse up = right stick down.\r\n"
+"mouse_camera = off\r\nmouse_sensitivity = 1.0\r\nmouse_invert_y = off\r\n"
+"\r\n"
+"[controller]\r\n"
+"; Logical Switch Pro Controller button remapping (applies to any controller, after layout and [device] mapping).\r\n"
+"; Each line names which physical Pro button(s) trigger that game button, or none to unbind.\r\n"
+"; Names: A B X Y STICK_L STICK_R L R ZL ZR PLUS MINUS LEFT UP RIGHT DOWN (or none). Multiple: comma-separated.\r\n"
+"; Example: swap L and ZL ->  L = ZL  and  ZL = L\r\n"
+"A = A\r\nB = B\r\nX = X\r\nY = Y\r\n"
+"L = L\r\nR = R\r\nZL = ZL\r\nZR = ZR\r\n"
+"STICK_L = STICK_L\r\nSTICK_R = STICK_R\r\n"
+"PLUS = PLUS\r\nMINUS = MINUS\r\n"
+"LEFT = LEFT\r\nUP = UP\r\nRIGHT = RIGHT\r\nDOWN = DOWN\r\n"
 "\r\n"
 "; Per device (GUID from --pad-test). Every key is optional; what is missing falls back to [general] and the built-in default:\r\n"
 "; [device 03000000de280000ff11000000007801]\r\n"
@@ -249,7 +258,8 @@ static void cfg_defaults(Cfg *c) {
     c->def.layout = 2; c->def.dz = 0.10f; c->def.outer = 0.98f; c->def.trig = 0.33f; c->def.rstr = 1.0f; c->def.rumble = 1;
     c->kb_player = -2;
     memcpy(c->kb_vk, g_kb_default, sizeof c->kb_vk);
-    c->mouse_cam = 1; c->mouse_sens = 1.0f;
+    for (int i = 0; i < 16; i++) c->pad_map[i] = (uint16_t)(1u << i);
+    c->mouse_cam = 0; c->mouse_sens = 1.0f;
 }
 static int parse_vk1(const char *t) {
     char b[24];
@@ -257,7 +267,18 @@ static int parse_vk1(const char *t) {
     while (b[0] == ' ' || b[0] == '\t') memmove(b, b + 1, strlen(b));
     for (char *p = b + strlen(b); p > b && (p[-1] == ' ' || p[-1] == '\t' || p[-1] == '\r' || p[-1] == '\n'); ) *--p = 0;
     if (!b[0] || !_stricmp(b, "none")) return 0;
-    if (b[1] == 0) { char ch = b[0]; if (ch >= 'a' && ch <= 'z') ch -= 32; return ch; }
+    if (b[1] == 0) {
+        char ch = b[0];
+        if (ch >= 'a' && ch <= 'z') ch -= 32;
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) return (unsigned char)ch;
+        switch (ch) {
+        case ';': return VK_OEM_1;     case '=': return VK_OEM_PLUS;   case ',': return VK_OEM_COMMA;
+        case '-': return VK_OEM_MINUS; case '.': return VK_OEM_PERIOD; case '/': return VK_OEM_2;
+        case '`': return VK_OEM_3;     case '[': return VK_OEM_4;      case '\\': return VK_OEM_5;
+        case ']': return VK_OEM_6;     case '\'': return VK_OEM_7;
+        default: return (unsigned char)ch;
+        }
+    }
     if (!_stricmp(b, "LEFT")) return VK_LEFT; if (!_stricmp(b, "UP")) return VK_UP;
     if (!_stricmp(b, "RIGHT")) return VK_RIGHT; if (!_stricmp(b, "DOWN")) return VK_DOWN;
     if (!_stricmp(b, "ENTER") || !_stricmp(b, "RETURN")) return VK_RETURN; if (!_stricmp(b, "BACKSPACE")) return VK_BACK;      /* [witchtime] RETURN, ESCAPE: SDL's names */
@@ -268,8 +289,22 @@ static int parse_vk1(const char *t) {
     if (!_stricmp(b, "LSHIFT")) return VK_LSHIFT; if (!_stricmp(b, "RSHIFT")) return VK_RSHIFT;
     if (!_stricmp(b, "LCTRL")) return VK_LCONTROL; if (!_stricmp(b, "RCTRL")) return VK_RCONTROL;
     if (!_stricmp(b, "LALT")) return VK_LMENU; if (!_stricmp(b, "RALT")) return VK_RMENU;
-    if ((b[0] == 'F' || b[0] == 'f') && atoi(b + 1) >= 1 && atoi(b + 1) <= 12) return VK_F1 + atoi(b + 1) - 1;
-    if (!_strnicmp(b, "NUM", 3) && b[3] >= '0' && b[3] <= '9') return VK_NUMPAD0 + b[3] - '0';
+    if (!_stricmp(b, "PGUP") || !_stricmp(b, "PAGEUP")) return VK_PRIOR;
+    if (!_stricmp(b, "PGDN") || !_stricmp(b, "PAGEDOWN")) return VK_NEXT;
+    if (!_stricmp(b, "HOME")) return VK_HOME; if (!_stricmp(b, "END")) return VK_END;
+    if (!_stricmp(b, "INS") || !_stricmp(b, "INSERT")) return VK_INSERT;
+    if (!_stricmp(b, "DEL") || !_stricmp(b, "DELETE")) return VK_DELETE;
+    if (!_stricmp(b, "SEMICOLON")) return VK_OEM_1; if (!_stricmp(b, "EQUALS")) return VK_OEM_PLUS;
+    if (!_stricmp(b, "COMMA")) return VK_OEM_COMMA; if (!_stricmp(b, "MINUS") || !_stricmp(b, "HYPHEN")) return VK_OEM_MINUS;
+    if (!_stricmp(b, "PERIOD")) return VK_OEM_PERIOD; if (!_stricmp(b, "SLASH")) return VK_OEM_2;
+    if (!_stricmp(b, "GRAVE")) return VK_OEM_3; if (!_stricmp(b, "LBRACKET")) return VK_OEM_4;
+    if (!_stricmp(b, "BACKSLASH")) return VK_OEM_5; if (!_stricmp(b, "RBRACKET")) return VK_OEM_6;
+    if (!_stricmp(b, "APOSTROPHE")) return VK_OEM_7;
+    if ((b[0] == 'F' || b[0] == 'f') && b[1] >= '1' && b[1] <= '9') { int fn = atoi(b + 1); if (fn >= 1 && fn <= 12) return VK_F1 + fn - 1; }
+    if (!_strnicmp(b, "NUM", 3) && b[3] >= '0' && b[3] <= '9' && !b[4]) return VK_NUMPAD0 + b[3] - '0';
+    if (!_stricmp(b, "NUM*")) return VK_MULTIPLY; if (!_stricmp(b, "NUM+")) return VK_ADD;
+    if (!_stricmp(b, "NUM-")) return VK_SUBTRACT; if (!_stricmp(b, "NUM.")) return VK_DECIMAL;
+    if (!_stricmp(b, "NUM/")) return VK_DIVIDE;
     if (b[0] == '0' && (b[1] == 'x' || b[1] == 'X')) return (int)strtol(b, NULL, 16);
     return 0;
 }
@@ -281,6 +316,114 @@ static int parse_vk(const char *t) {           /* [Recomps#1] one key, or two se
     *c = 0;
     return parse_vk1(b) | parse_vk1(c + 1) << 8;
 }
+static int parse_pro_btn(const char *t) {
+    char b[24];
+    snprintf(b, sizeof b, "%s", t);
+    while (b[0] == ' ' || b[0] == '\t') memmove(b, b + 1, strlen(b));
+    for (char *p = b + strlen(b); p > b && (p[-1] == ' ' || p[-1] == '\t' || p[-1] == '\r' || p[-1] == '\n'); ) *--p = 0;
+    if (!b[0] || !_stricmp(b, "none")) return -1;
+    for (int i = 0; i < 16; i++) if (!_stricmp(b, g_pro[i])) return i;
+    if (!_stricmp(b, "L3")) return 4;
+    if (!_stricmp(b, "R3")) return 5;
+    if (!_stricmp(b, "START")) return 10;
+    if (!_stricmp(b, "SELECT") || !_stricmp(b, "BACK")) return 11;
+    return -2;
+}
+static uint16_t parse_pad_mask(const char *val, int *valid) {
+    char b[128];
+    snprintf(b, sizeof b, "%s", val);
+    uint16_t mask = 0;
+    int any = 0;
+    for (char *tok = b; tok; ) {
+        char *comma = strchr(tok, ',');
+        if (comma) *comma = 0;
+        int btn = parse_pro_btn(tok);
+        if (btn == -1) any = 1;                /* explicit none */
+        else if (btn >= 0 && btn < 16) { mask |= (uint16_t)(1u << btn); any = 1; }
+        tok = comma ? comma + 1 : NULL;
+    }
+    if (valid) *valid = any;
+    return mask;
+}
+void nnpad_vk_name(int vk, char *out, size_t n) {
+    if (!out || !n) return;
+    vk &= 0xff;
+    if (!vk) { snprintf(out, n, "none"); return; }
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { snprintf(out, n, "%c", vk); return; }
+    if (vk >= VK_F1 && vk <= VK_F1 + 11) { snprintf(out, n, "F%d", vk - VK_F1 + 1); return; }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD0 + 9) { snprintf(out, n, "NUM%d", vk - VK_NUMPAD0); return; }
+    switch (vk) {
+    case VK_LBUTTON: snprintf(out, n, "MOUSE1"); return;   case VK_RBUTTON: snprintf(out, n, "MOUSE2"); return;
+    case VK_MBUTTON: snprintf(out, n, "MOUSE3"); return;   case VK_XBUTTON1: snprintf(out, n, "MOUSE4"); return;
+    case VK_XBUTTON2: snprintf(out, n, "MOUSE5"); return;  case VK_LEFT: snprintf(out, n, "LEFT"); return;
+    case VK_UP: snprintf(out, n, "UP"); return;            case VK_RIGHT: snprintf(out, n, "RIGHT"); return;
+    case VK_DOWN: snprintf(out, n, "DOWN"); return;        case VK_RETURN: snprintf(out, n, "ENTER"); return;
+    case VK_BACK: snprintf(out, n, "BACKSPACE"); return;   case VK_SPACE: snprintf(out, n, "SPACE"); return;
+    case VK_TAB: snprintf(out, n, "TAB"); return;          case VK_ESCAPE: snprintf(out, n, "ESC"); return;
+    case VK_SHIFT: snprintf(out, n, "SHIFT"); return;      case VK_CONTROL: snprintf(out, n, "CTRL"); return;
+    case VK_MENU: snprintf(out, n, "ALT"); return;         case VK_LSHIFT: snprintf(out, n, "LSHIFT"); return;
+    case VK_RSHIFT: snprintf(out, n, "RSHIFT"); return;    case VK_LCONTROL: snprintf(out, n, "LCTRL"); return;
+    case VK_RCONTROL: snprintf(out, n, "RCTRL"); return;   case VK_LMENU: snprintf(out, n, "LALT"); return;
+    case VK_RMENU: snprintf(out, n, "RALT"); return;       case VK_PRIOR: snprintf(out, n, "PGUP"); return;
+    case VK_NEXT: snprintf(out, n, "PGDN"); return;        case VK_HOME: snprintf(out, n, "HOME"); return;
+    case VK_END: snprintf(out, n, "END"); return;          case VK_INSERT: snprintf(out, n, "INS"); return;
+    case VK_DELETE: snprintf(out, n, "DEL"); return;       case VK_MULTIPLY: snprintf(out, n, "NUM*"); return;
+    case VK_ADD: snprintf(out, n, "NUM+"); return;         case VK_SUBTRACT: snprintf(out, n, "NUM-"); return;
+    case VK_DECIMAL: snprintf(out, n, "NUM."); return;     case VK_DIVIDE: snprintf(out, n, "NUM/"); return;
+    case VK_OEM_1: snprintf(out, n, "SEMICOLON"); return;  case VK_OEM_PLUS: snprintf(out, n, "EQUALS"); return;
+    case VK_OEM_COMMA: snprintf(out, n, "COMMA"); return;  case VK_OEM_MINUS: snprintf(out, n, "MINUS"); return;
+    case VK_OEM_PERIOD: snprintf(out, n, "PERIOD"); return; case VK_OEM_2: snprintf(out, n, "SLASH"); return;
+    case VK_OEM_3: snprintf(out, n, "GRAVE"); return;      case VK_OEM_4: snprintf(out, n, "LBRACKET"); return;
+    case VK_OEM_5: snprintf(out, n, "BACKSLASH"); return;  case VK_OEM_6: snprintf(out, n, "RBRACKET"); return;
+    case VK_OEM_7: snprintf(out, n, "APOSTROPHE"); return;
+    default: snprintf(out, n, "0x%02X", vk); return;
+    }
+}
+void nnpad_vk_label(int vk, char *out, size_t n) {
+    if (!out || !n) return;
+    vk &= 0xff;
+    if (!vk) { snprintf(out, n, "Unbound"); return; }
+    if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { snprintf(out, n, "%c", vk); return; }
+    if (vk >= VK_F1 && vk <= VK_F1 + 11) { snprintf(out, n, "F%d", vk - VK_F1 + 1); return; }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD0 + 9) { snprintf(out, n, "Num %d", vk - VK_NUMPAD0); return; }
+    switch (vk) {
+    case VK_LBUTTON: snprintf(out, n, "LMB"); return;      case VK_RBUTTON: snprintf(out, n, "RMB"); return;
+    case VK_MBUTTON: snprintf(out, n, "MMB"); return;      case VK_XBUTTON1: snprintf(out, n, "Mouse 4"); return;
+    case VK_XBUTTON2: snprintf(out, n, "Mouse 5"); return; case VK_LEFT: snprintf(out, n, "Left"); return;
+    case VK_UP: snprintf(out, n, "Up"); return;            case VK_RIGHT: snprintf(out, n, "Right"); return;
+    case VK_DOWN: snprintf(out, n, "Down"); return;        case VK_RETURN: snprintf(out, n, "Enter"); return;
+    case VK_BACK: snprintf(out, n, "Bksp"); return;        case VK_SPACE: snprintf(out, n, "Space"); return;
+    case VK_TAB: snprintf(out, n, "Tab"); return;          case VK_ESCAPE: snprintf(out, n, "Esc"); return;
+    case VK_SHIFT: snprintf(out, n, "Shift"); return;      case VK_CONTROL: snprintf(out, n, "Ctrl"); return;
+    case VK_MENU: snprintf(out, n, "Alt"); return;         case VK_LSHIFT: snprintf(out, n, "L-Shift"); return;
+    case VK_RSHIFT: snprintf(out, n, "R-Shift"); return;   case VK_LCONTROL: snprintf(out, n, "L-Ctrl"); return;
+    case VK_RCONTROL: snprintf(out, n, "R-Ctrl"); return;  case VK_LMENU: snprintf(out, n, "L-Alt"); return;
+    case VK_RMENU: snprintf(out, n, "R-Alt"); return;      case VK_PRIOR: snprintf(out, n, "PgUp"); return;
+    case VK_NEXT: snprintf(out, n, "PgDn"); return;        case VK_HOME: snprintf(out, n, "Home"); return;
+    case VK_END: snprintf(out, n, "End"); return;          case VK_INSERT: snprintf(out, n, "Ins"); return;
+    case VK_DELETE: snprintf(out, n, "Del"); return;       case VK_MULTIPLY: snprintf(out, n, "Num *"); return;
+    case VK_ADD: snprintf(out, n, "Num +"); return;        case VK_SUBTRACT: snprintf(out, n, "Num -"); return;
+    case VK_DECIMAL: snprintf(out, n, "Num ."); return;    case VK_DIVIDE: snprintf(out, n, "Num /"); return;
+    case VK_OEM_1: snprintf(out, n, ";"); return;          case VK_OEM_PLUS: snprintf(out, n, "="); return;
+    case VK_OEM_COMMA: snprintf(out, n, ","); return;      case VK_OEM_MINUS: snprintf(out, n, "-"); return;
+    case VK_OEM_PERIOD: snprintf(out, n, "."); return;     case VK_OEM_2: snprintf(out, n, "/"); return;
+    case VK_OEM_3: snprintf(out, n, "`"); return;          case VK_OEM_4: snprintf(out, n, "["); return;
+    case VK_OEM_5: snprintf(out, n, "\\"); return;         case VK_OEM_6: snprintf(out, n, "]"); return;
+    case VK_OEM_7: snprintf(out, n, "'"); return;
+    default: snprintf(out, n, "0x%02X", vk); return;
+    }
+}
+void nnpad_kb_format(int packed_vk, char *out, size_t n, int for_ini) {
+    if (!out || !n) return;
+    int k1 = packed_vk & 0xff, k2 = (packed_vk >> 8) & 0xff;
+    if (!k1 && k2) { k1 = k2; k2 = 0; }
+    if (!k1) { snprintf(out, n, "%s", for_ini ? "none" : "Unbound"); return; }
+    char a[24], b[24];
+    if (for_ini) { nnpad_vk_name(k1, a, sizeof a); if (k2 && k2 != k1) { nnpad_vk_name(k2, b, sizeof b); snprintf(out, n, "%s, %s", a, b); } else snprintf(out, n, "%s", a); }
+    else { nnpad_vk_label(k1, a, sizeof a); if (k2 && k2 != k1) { nnpad_vk_label(k2, b, sizeof b); snprintf(out, n, "%s / %s", a, b); } else snprintf(out, n, "%s", a); }
+}
+const char *nnpad_kb_key_name(int idx) { return idx >= 0 && idx < KB_N ? g_kbn[idx] : ""; }
+const char *nnpad_pro_name(int btn) { return btn >= 0 && btn < 16 ? g_pro[btn] : ""; }
 static int parse_bool(const char *v) { return !(_stricmp(v, "off") && _stricmp(v, "0") && _stricmp(v, "no") && _stricmp(v, "false")) ? 0 : 1; }
 
 static DevCfg *cfg_find(Cfg *c, const char *guid, int create) {
@@ -317,7 +460,7 @@ static void cfg_set(Cfg *c, DevCfg *d, int in_dev, const char *key, char *val) {
 }
 static void cfg_parse(Cfg *c, char *text) {
     DevCfg *cur = NULL;
-    int sect = 0;                                     /* 1 general, 2 players, 3 keyboard, 4 device */
+    int sect = 0;                                     /* 1 general, 2 players, 3 keyboard, 4 device, 5 controller */
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         while (*line == ' ' || *line == '\t') line++;
         size_t n = strlen(line);
@@ -328,6 +471,7 @@ static void cfg_parse(Cfg *c, char *text) {
             if (e) *e = 0;
             if (!_stricmp(line + 1, "general")) sect = 1; else if (!_stricmp(line + 1, "players")) sect = 2;
             else if (!_stricmp(line + 1, "keyboard")) sect = 3;
+            else if (!_stricmp(line + 1, "controller")) sect = 5;
             else if (!_strnicmp(line + 1, "device ", 7)) { char *g = line + 8; while (*g == ' ') g++; cur = cfg_find(c, g, 1); sect = cur ? 4 : 0; }
             else sect = 0;
             continue;
@@ -358,6 +502,12 @@ static void cfg_parse(Cfg *c, char *text) {
             else if (!_stricmp(key, "mouse_sensitivity")) { float v = (float)atof(val); if (v > 0.01f && v <= 20.0f) c->mouse_sens = v; }
             else if (!_stricmp(key, "mouse_invert_y")) c->mouse_inv = parse_bool(val);
             else for (int i = 0; i < KB_N; i++) if (!_stricmp(key, g_kbn[i])) c->kb_vk[i] = parse_vk(val);
+        } else if (sect == 5) {
+            int b = parse_pro_btn(key), ok = 0;
+            if (b >= 0 && b < 16) {
+                uint16_t m = parse_pad_mask(val, &ok);
+                if (ok) c->pad_map[b] = m;
+            }
         }
     }
 }
@@ -415,6 +565,9 @@ static void cfg_load(int first) {                 /* lock held */
     }
     {   const char *l = getenv("WT_PAD_LAYOUT");
         if (l && l[0]) n.def.layout = !_stricmp(l, "label") || !_stricmp(l, "labels") ? 1 : 0; }
+    if (first || memcmp(g_cfg.kb_vk, n.kb_vk, sizeof n.kb_vk) || memcmp(g_cfg.pad_map, n.pad_map, sizeof n.pad_map) ||
+        g_cfg.mouse_cam != n.mouse_cam || g_cfg.def.layout != n.def.layout || g_cfg.prompts != n.prompts)
+        g_bind_gen++;
     g_cfg = n;
 }
 
@@ -644,7 +797,7 @@ static void sensors(const Dev *d, NnPadState *o) {
     o->accel[0] = -a[0] / SDL_STANDARD_GRAVITY; o->accel[1] = a[1] / SDL_STANDARD_GRAVITY; o->accel[2] = -a[2] / SDL_STANDARD_GRAVITY;
     o->gyro[0] = -g[0] / 6.2831853f; o->gyro[1] = g[1] / 6.2831853f; o->gyro[2] = -g[2] / 6.2831853f;
 }
-static void dev_state(Dev *d, NnPadState *o) {            /* lock held */
+static void dev_state_raw(Dev *d, NnPadState *o) {        /* lock held: hardware + layout + [device] mapping, before [controller] remap */
     float dz = EFF(d, dz), outer = EFF(d, outer), trig = EFF(d, trig);
     const DevCfg *dc = dev_cfg(d);
     int labels = eff_layout(d);
@@ -682,15 +835,31 @@ static void dev_state(Dev *d, NnPadState *o) {            /* lock held */
     }
     sensors(d, o);
 }
+static uint64_t remap_buttons_locked(uint64_t raw) {      /* lock held */
+    uint64_t out = 0;
+    uint16_t lo = (uint16_t)(raw & 0xffffu);
+    for (int b = 0; b < 16; b++) if (lo & g_cfg.pad_map[b]) out |= 1ull << b;
+    return out;
+}
+static void dev_state(Dev *d, NnPadState *o) {            /* lock held: remapped state seen by the game */
+    dev_state_raw(d, o);
+    o->buttons = remap_buttons_locked(o->buttons);
+}
 static Dev *dev_of(int player) { for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && !g_dev[i].ignored && g_dev[i].slot == player) return &g_dev[i]; return NULL; }
 
+uint64_t nnpad_remap_buttons(uint64_t raw) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    uint64_t out = remap_buttons_locked(raw);
+    unlock();
+    return out;
+}
 int nnpad_present(int player) {
     int r = 0;
     if (!g_sdl_ok || player < 0 || player > 7 || g_cfg.input == 1) return 0;          /* [Recomps#1] input = keyboard: no pads */
     nnpad_poll(0);
     lock();
     Dev *d = dev_of(player);
-    if (d && d->dropped) { NnPadState s; dev_state(d, &s); if (s.buttons) d->dropped = 0; }
+    if (d && d->dropped) { NnPadState s; dev_state_raw(d, &s); if (s.buttons) d->dropped = 0; }
     r = d && !d->dropped;
     unlock();
     return r;
@@ -702,6 +871,16 @@ int nnpad_get(int player, NnPadState *out) {
     lock();
     Dev *d = dev_of(player);
     if (d && !d->dropped) { dev_state(d, out); r = 1; }
+    unlock();
+    return r;
+}
+int nnpad_get_raw(int player, NnPadState *out) {
+    int r = 0;
+    if (!g_sdl_ok || player < 0 || player > 7 || g_cfg.input == 1) return 0;
+    nnpad_poll(0);
+    lock();
+    Dev *d = dev_of(player);
+    if (d && !d->dropped) { dev_state_raw(d, out); r = 1; }
     unlock();
     return r;
 }
@@ -766,34 +945,91 @@ const char *nnpad_prompts_setting(void) {
     lock(); if (!g_cfg.path[0]) cfg_load(1); const char *s = g_prompts_name[g_cfg.prompts]; unlock();
     return s;
 }
-static int cfg_key_set(const char *key, const char *val) {      /* lock held */
+static int line_is_section(const char *s, size_t len, const char *want) {
+    size_t i = 0, wlen = strlen(want);
+    while (i < len && (s[i] == ' ' || s[i] == '\t')) i++;
+    if (i >= len || s[i] != '[') return 0;
+    i++;
+    while (i < len && (s[i] == ' ' || s[i] == '\t')) i++;
+    size_t j = i;
+    while (j < len && s[j] != ']' && s[j] != '\r' && s[j] != '\n') j++;
+    if (j >= len || s[j] != ']') return 0;
+    while (j > i && (s[j - 1] == ' ' || s[j - 1] == '\t')) j--;
+    return (j - i) == wlen && !_strnicmp(s + i, want, wlen);
+}
+static int line_starts_section(const char *s, size_t len) {
+    size_t i = 0;
+    while (i < len && (s[i] == ' ' || s[i] == '\t')) i++;
+    return i < len && s[i] == '[';
+}
+static int line_is_blank(const char *s, size_t len) {
+    for (size_t i = 0; i < len; i++) if (s[i] != ' ' && s[i] != '\t' && s[i] != '\r' && s[i] != '\n') return 0;
+    return 1;
+}
+static int cfg_section_key_set(const char *section, const char *key, const char *val) {      /* lock held */
     if (!g_cfg.path[0]) cfg_load(1);
-    size_t len = 0, done = 0, kn = strlen(key);
+    size_t len = 0, kn = strlen(key), insert_at = 0;
     char *b = read_file(g_cfg.path, &len), tmp[MAX_PATH + 8];
+    const char *eol = (!b || !len || memchr(b, '\r', len)) ? "\r\n" : "\n";
+    int has_sec = 0, has_key = 0, in_sec = 0;
+    /* Pass 1: find [section], existing key(s) in it, and insertion point after its last non-blank line */
+    for (size_t s = 0; b && s < len; ) {
+        size_t e = s, k = s;
+        while (e < len && b[e] != '\n') e++;
+        if (e < len) e++;
+        if (line_starts_section(b + s, e - s)) {
+            in_sec = line_is_section(b + s, e - s, section);
+            if (in_sec) { has_sec = 1; insert_at = e; }
+        } else if (in_sec) {
+            if (!line_is_blank(b + s, e - s)) insert_at = e;
+            while (k < e && (b[k] == ' ' || b[k] == '\t')) k++;
+            if (e - k > kn && !_strnicmp(b + k, key, kn) && (b[k + kn] == ' ' || b[k + kn] == '\t' || b[k + kn] == '='))
+                has_key = 1;
+        }
+        s = e;
+    }
     snprintf(tmp, sizeof tmp, "%s.tmp", g_cfg.path);
     FILE *f = fopen(tmp, "wb");
-    int ok = f != NULL;
+    int ok = f != NULL, inserted = 0;
+    in_sec = 0;
     for (size_t s = 0; f && b && s < len; ) {
         size_t e = s, k = s;
         while (e < len && b[e] != '\n') e++;
         if (e < len) e++;
+        if (line_starts_section(b + s, e - s)) in_sec = line_is_section(b + s, e - s, section);
         while (k < e && (b[k] == ' ' || b[k] == '\t')) k++;
-        if (!done && e - k > kn && !_strnicmp(b + k, key, kn) && (b[k + kn] == ' ' || b[k + kn] == '\t' || b[k + kn] == '=')) {
-            fprintf(f, "%s = %s%s", key, val, b[e - 1] != '\n' ? "" : e - s > 1 && b[e - 2] == '\r' ? "\r\n" : "\n");
-            done = 1;
-        } else fwrite(b + s, 1, e - s, f);
+        if (in_sec && e - k > kn && !_strnicmp(b + k, key, kn) && (b[k + kn] == ' ' || b[k + kn] == '\t' || b[k + kn] == '=')) {
+            const char *le = b[e - 1] != '\n' ? "" : (e - s > 1 && b[e - 2] == '\r') ? "\r\n" : "\n";
+            fprintf(f, "%s = %s%s", key, val, le);
+        } else {
+            fwrite(b + s, 1, e - s, f);
+        }
+        if (has_sec && !has_key && !inserted && e == insert_at) {
+            if (e > 0 && b[e - 1] != '\n') fputs(eol, f);
+            fprintf(f, "%s = %s%s", key, val, eol);
+            inserted = 1;
+        }
         s = e;
     }
+    if (f) {
+        if (!has_sec) {
+            if (len > 0 && b && b[len - 1] != '\n') fputs(eol, f);
+            if (len > 0) fputs(eol, f);
+            fprintf(f, "[%s]%s%s = %s%s", section, eol, key, val, eol);
+        }
+        ok = !fclose(f);
+    }
     free(b);
-    if (f) { if (!done) fprintf(f, "\r\n[general]\r\n%s = %s\r\n", key, val); ok = !fclose(f); }
     if (ok) ok = MoveFileExA(tmp, g_cfg.path, MOVEFILE_REPLACE_EXISTING) != 0;
+    if (ok) g_cfg.mtime = file_mtime(g_cfg.path);
     if (!ok) DeleteFileA(tmp);
     return ok;
 }
+static int cfg_key_set(const char *key, const char *val) { return cfg_section_key_set("general", key, val); }
 int nnpad_prompts_set(const char *val) {
     lock();
     int ok = cfg_key_set("button_prompts", val);
-    if (ok) g_cfg.prompts = prompts_value(val);
+    if (ok) { g_cfg.prompts = prompts_value(val); g_bind_gen++; }
     unlock();
     return ok;
 }
@@ -817,7 +1053,44 @@ const char *nnpad_layout_setting(void) {
 int nnpad_layout_set(const char *val) {
     lock();
     int ok = cfg_key_set("layout", val);
-    if (ok) g_cfg.def.layout = !_stricmp(val, "labels") ? 1 : !_stricmp(val, "auto") ? 2 : 0;
+    if (ok) { g_cfg.def.layout = !_stricmp(val, "labels") ? 1 : !_stricmp(val, "auto") ? 2 : 0; g_bind_gen++; }
+    unlock();
+    return ok;
+}
+const char *nnpad_mouse_cam_setting(void) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1); const char *s = g_cfg.mouse_cam ? "on" : "off"; unlock();
+    return s;
+}
+int nnpad_mouse_cam_set(const char *val) {
+    lock();
+    int on = parse_bool(val);
+    int ok = cfg_section_key_set("keyboard", "mouse_camera", on ? "on" : "off");
+    if (ok) { g_cfg.mouse_cam = on; g_bind_gen++; }
+    unlock();
+    return ok;
+}
+const char *nnpad_mouse_inv_setting(void) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1); const char *s = g_cfg.mouse_inv ? "on" : "off"; unlock();
+    return s;
+}
+int nnpad_mouse_inv_set(const char *val) {
+    lock();
+    int on = parse_bool(val);
+    int ok = cfg_section_key_set("keyboard", "mouse_invert_y", on ? "on" : "off");
+    if (ok) g_cfg.mouse_inv = on;
+    unlock();
+    return ok;
+}
+void nnpad_mouse_sens_setting(char *out, size_t n) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1); float v = g_cfg.mouse_sens > 0 ? g_cfg.mouse_sens : 1.0f; unlock();
+    if (out && n) snprintf(out, n, "%.2g", v);
+}
+int nnpad_mouse_sens_set(const char *val) {
+    float v = (float)atof(val);
+    if (v <= 0.01f || v > 20.0f) return 0;
+    lock();
+    int ok = cfg_section_key_set("keyboard", "mouse_sensitivity", val);
+    if (ok) g_cfg.mouse_sens = v;
     unlock();
     return ok;
 }
@@ -883,7 +1156,124 @@ int nnpad_kb_vk(int idx) {
     if (!g_inited) { lock(); if (!g_cfg.path[0]) { cfg_load(1); } unlock(); }
     return idx >= 0 && idx < KB_N ? g_cfg.kb_vk[idx] : 0;
 }
+int nnpad_kb_primary_vk(int idx) {
+    int v = nnpad_kb_vk(idx);
+    return (v & 0xff) ? (v & 0xff) : ((v >> 8) & 0xff);
+}
+int nnpad_kb_default_vk(int idx) { return idx >= 0 && idx < KB_N ? g_kb_default[idx] : 0; }
+static int kb_set_locked(int idx, int vk_packed) {       /* lock held */
+    if (idx < 0 || idx >= KB_N) return 0;
+    int k1 = vk_packed & 0xff, k2 = (vk_packed >> 8) & 0xff;
+    if (!k1 && k2) { k1 = k2; k2 = 0; }
+    if (k2 == k1) k2 = 0;
+    int norm = k1 | (k2 << 8);
+    char val[64];
+    nnpad_kb_format(norm, val, sizeof val, 1);
+    int ok = cfg_section_key_set("keyboard", g_kbn[idx], val);
+    if (ok) { g_cfg.kb_vk[idx] = norm; g_bind_gen++; }
+    return ok;
+}
+int nnpad_kb_set(int idx, int vk_packed) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int ok = kb_set_locked(idx, vk_packed);
+    unlock();
+    return ok;
+}
+int nnpad_kb_bind_key(int idx, int vk, int clear_conflicts) {
+    if (idx < 0 || idx >= KB_N) return 0;
+    vk &= 0xff;
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int ok = 1;
+    if (vk && clear_conflicts) {
+        for (int j = 0; j < KB_N; j++) {
+            if (j == idx) continue;
+            int v = g_cfg.kb_vk[j], k1 = v & 0xff, k2 = (v >> 8) & 0xff;
+            if (k1 == vk || k2 == vk) {
+                if (k1 == vk) k1 = 0;
+                if (k2 == vk) k2 = 0;
+                if (!k1 && k2) { k1 = k2; k2 = 0; }
+                ok &= kb_set_locked(j, k1 | (k2 << 8));
+            }
+        }
+    }
+    ok &= kb_set_locked(idx, vk);
+    unlock();
+    return ok;
+}
+int nnpad_kb_reset(void) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int ok = 1;
+    for (int i = 0; i < KB_N; i++) ok &= kb_set_locked(i, g_kb_default[i]);
+    ok &= cfg_section_key_set("keyboard", "mouse_camera", "off");
+    ok &= cfg_section_key_set("keyboard", "mouse_sensitivity", "1.0");
+    ok &= cfg_section_key_set("keyboard", "mouse_invert_y", "off");
+    if (ok) { g_cfg.mouse_cam = 0; g_cfg.mouse_sens = 1.0f; g_cfg.mouse_inv = 0; g_bind_gen++; }
+    unlock();
+    return ok;
+}
 int nnpad_key_vk(const char *name) { return parse_vk1(name); }
+
+static void format_pad_mask(uint16_t mask, char *out, size_t n) {
+    if (!mask) { snprintf(out, n, "none"); return; }
+    size_t o = 0;
+    out[0] = 0;
+    for (int b = 0; b < 16; b++) {
+        if (!(mask & (1u << b))) continue;
+        o += (size_t)snprintf(out + o, n - o, "%s%s", o ? ", " : "", g_pro[b]);
+    }
+}
+static int pad_set_mask_locked(int game_btn, uint16_t mask) {      /* lock held */
+    if (game_btn < 0 || game_btn >= 16) return 0;
+    char val[128];
+    format_pad_mask(mask, val, sizeof val);
+    int ok = cfg_section_key_set("controller", g_pro[game_btn], val);
+    if (ok) { g_cfg.pad_map[game_btn] = mask; g_bind_gen++; }
+    return ok;
+}
+uint16_t nnpad_pad_bind_mask(int game_btn) {
+    if (game_btn < 0 || game_btn >= 16) return 0;
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    uint16_t m = g_cfg.pad_map[game_btn];
+    unlock();
+    return m;
+}
+int nnpad_pad_prompt_button(int game_btn) {
+    uint16_t m = nnpad_pad_bind_mask(game_btn);
+    if (!m) return -1;
+    if (m & (1u << game_btn)) return game_btn;
+    for (int b = 0; b < 16; b++) if (m & (1u << b)) return b;
+    return -1;
+}
+int nnpad_pad_set_mask(int game_btn, uint16_t mask) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int ok = pad_set_mask_locked(game_btn, mask);
+    unlock();
+    return ok;
+}
+int nnpad_pad_bind(int game_btn, int phys_btn, int swap_conflict) {
+    if (game_btn < 0 || game_btn >= 16 || phys_btn < -1 || phys_btn >= 16) return 0;
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    uint16_t old_mask = g_cfg.pad_map[game_btn];
+    uint16_t new_mask = phys_btn < 0 ? 0 : (uint16_t)(1u << phys_btn);
+    int ok = 1;
+    if (phys_btn >= 0 && swap_conflict) {
+        for (int j = 0; j < 16; j++) {
+            if (j == game_btn) continue;
+            if (g_cfg.pad_map[j] == new_mask) ok &= pad_set_mask_locked(j, old_mask);
+        }
+    }
+    ok &= pad_set_mask_locked(game_btn, new_mask);
+    unlock();
+    return ok;
+}
+int nnpad_pad_reset(void) {
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int ok = 1;
+    for (int b = 0; b < 16; b++) ok &= pad_set_mask_locked(b, (uint16_t)(1u << b));
+    unlock();
+    return ok;
+}
+unsigned nnpad_bindings_gen(void) { return g_bind_gen; }
 
 /* ================================================================ tools: --pad-test, --pad-map */
 static int active_sources(const Dev *d, char out[][24], int max) {
@@ -1213,14 +1603,32 @@ int nnpad_selftest(const NnHidHooks *h) {
             h->key(vk, 1); h->state(0, &btn, st, &attr); h->key(vk, 0);
             if ((btn & 0xffff) != 1ull << b) { ok = 0; printf("    %s key %d: got %llx\n", g_kbn[b], k + 1, (unsigned long long)btn); }
         }
-        check(ok && nnpad_kb_vk(2) == VK_LBUTTON && (nnpad_kb_vk(0) & 0xff) == VK_RBUTTON, "default keys (controllers.ini as written): each bound key / mouse button gives exactly its Pro bit; punch X = left mouse, kick A = right mouse");
+        check(ok && (nnpad_kb_vk(9) & 0xff) == VK_LBUTTON && (nnpad_kb_vk(7) & 0xff) == VK_RBUTTON && (nnpad_kb_vk(0) & 0xff) == VK_SPACE && nnpad_kb_vk(6) == 'Q',
+              "default keys (Storybook controllers.ini): each bound key / mouse button gives exactly its Pro bit; ZR = LMB/O, R = RMB/U, L = Q, A = Space/Enter");
+        /* vk <-> name round-trip */
+        {
+            static const int vks[] = {'W', '1', VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2, VK_LSHIFT, VK_LCONTROL, VK_SPACE, VK_RETURN, VK_BACK, VK_TAB, VK_ESCAPE, VK_DELETE, VK_F1 + 4, VK_OEM_1, 0};
+            int rt = 1;
+            for (size_t i = 0; i < sizeof vks / sizeof vks[0]; i++) {
+                char nm[24]; nnpad_vk_name(vks[i], nm, sizeof nm);
+                if (nnpad_key_vk(nm) != vks[i]) { rt = 0; printf("    vk round-trip %d -> %s -> %d\n", vks[i], nm, nnpad_key_vk(nm)); }
+            }
+            check(rt, "nnpad_vk_name <-> nnpad_key_vk round-trip for letters, mouse, modifiers, nav, punctuation, none");
+        }
         h->key('W', 1); h->state(0, &btn, st, &attr);
-        check(st[0] == 0 && st[1] == 32767 && (btn >> 17 & 1), "W: left stick full up (and its stick-as-button bit)");
+        check(st[0] == 0 && st[1] == 32767 && (btn >> 17 & 1), "W: left stick full up (Cereza, and stick-as-button bit)");
         h->key('D', 1); h->state(0, &btn, st, &attr);
         check(st[0] == 23170 && st[1] == 23170, "W + D: a diagonal of the length of a straight push (0.707, 0.707)");
         h->key('D', 0); h->key(VK_LCONTROL, 1); h->state(0, &btn, st, &attr);
         check(st[0] == 0 && st[1] == 13106 && !(btn >> 17 & 1), "W + walk (left Ctrl): 0.4 of the travel, no stick-as-button bit");
         h->key(VK_LCONTROL, 0); h->key('W', 0);
+        /* simultaneous right stick (Cheshire) on IJKL */
+        h->key('I', 1); h->key('L', 1); h->state(0, &btn, st, &attr);
+        check(st[2] == 23170 && st[3] == 23170, "I + L: right stick diagonal up-right (Cheshire simultaneous control)");
+        h->key('I', 0); h->key('L', 0);
+        /* mouse_camera defaults to off for Storybook; turning it on drives right stick */
+        check(!nnpad_mouse_cfg(NULL, NULL) && !strcmp(nnpad_mouse_cam_setting(), "off"), "mouse_camera defaults to off for Storybook");
+        check(nnpad_mouse_cam_set("on") && nnpad_mouse_cfg(NULL, NULL) && !strcmp(nnpad_mouse_cam_setting(), "on"), "nnpad_mouse_cam_set(\"on\") persists and activates immediately");
         h->state(0, &btn, st, &attr); Sleep(20); h->mouse(6, 0); h->state(0, &btn, st, &attr);
         int rx1 = st[2];
         check(st[2] > 3000 && st[2] < 9000 && st[3] == 0, "mouse 6 counts right in ~20 ms: right stick about 0.25 right (1200 counts/s = full)");
@@ -1229,14 +1637,14 @@ int nnpad_selftest(const NnHidHooks *h) {
         Sleep(20); h->state(0, &btn, st, &attr);
         check(st[2] == 0 && st[3] == 0, "mouse still: right stick back in the middle");
         /* pad and keyboard at once: buttons add up, the pad's stick wins while it is off centre */
-        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_EAST, true); h->key('W', 1); h->key(VK_SPACE, 1); settle(); h->state(0, &btn, st, &attr);
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_EAST, true); h->key('W', 1); h->key(VK_BACK, 1); settle(); h->state(0, &btn, st, &attr);
         ok = (btn & 0xffff) == 3 && st[1] == 32767;
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 32767); settle(); h->state(0, &btn, st, &attr);
         ok = ok && st[0] == 32767 && st[1] == 0;
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 0); settle(); h->state(0, &btn, st, &attr);
         ok = ok && st[0] == 0 && st[1] == 32767;
-        check(ok, "pad + keyboard on player 1 together: pad A + Space = A + B; the pad's stick wins while pushed, W again once it is centred");
-        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_EAST, false); h->key('W', 0); h->key(VK_SPACE, 0); settle();
+        check(ok, "pad + keyboard on player 1 together: pad A + Backspace = A + B; the pad's stick wins while pushed, W again once it is centred");
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_EAST, false); h->key('W', 0); h->key(VK_BACK, 0); settle();
         /* #178: the pad was used last (its A, above): a creeping mouse does not steer, a real move takes the camera back */
         h->state(0, &btn, st, &attr); Sleep(20); h->mouse(0, -3); h->state(0, &btn, st, &attr);
         ok = st[2] == 0 && st[3] == 0;
@@ -1244,9 +1652,24 @@ int nnpad_selftest(const NnHidHooks *h) {
         ok = ok && st[3] > 8191;
         Sleep(20); h->mouse(0, -3); h->state(0, &btn, st, &attr);
         check(ok && st[3] > 0, "pad used last: a slow mouse (150 counts/s) leaves the right stick centred; a brisk move steers, and then slow moves do too");
+        /* interactive keyboard remapping API: bind with conflict clear, unbind, persist, reset */
+        {
+            unsigned g0 = nnpad_bindings_gen();
+            ok = nnpad_kb_bind_key(6, 'E', 1);              /* L = E (was Q; ZL had LSHIFT, E -> conflict clears E from ZL, leaving LSHIFT) */
+            ok = ok && nnpad_bindings_gen() > g0 && nnpad_kb_vk(6) == 'E' && nnpad_kb_vk(8) == VK_LSHIFT;
+            h->key('E', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == (1ull << 6); h->key('E', 0);
+            h->key('Q', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 0; h->key('Q', 0);
+            ok = ok && nnpad_kb_bind_key(6, 0, 0) && nnpad_kb_vk(6) == 0 && nnpad_kb_primary_vk(6) == 0;     /* unbind L */
+            h->key('E', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 0; h->key('E', 0);
+            /* reload from disk to verify persistence */
+            lock(); cfg_load(0); unlock();
+            ok = ok && nnpad_kb_vk(6) == 0 && nnpad_kb_vk(8) == VK_LSHIFT;
+            ok = ok && nnpad_kb_reset() && nnpad_kb_vk(6) == 'Q' && nnpad_kb_vk(8) == KB2(VK_LSHIFT, 'E') && !nnpad_mouse_cfg(NULL, NULL);
+            check(ok, "keyboard remap API: nnpad_kb_bind_key clears conflicts, unbinds to none, persists to controllers.ini, nnpad_kb_reset restores defaults");
+        }
         /* rebinding from the file, reloaded while running */
         Sleep(1100);
-        write_text(path, "[keyboard]\r\nplayer = none\r\nX = U\r\nZR = MOUSE5, O\r\nWALK = none\r\nmouse_invert_y = on\r\nmouse_sensitivity = 2.0\r\n");
+        write_text(path, "[keyboard]\r\nplayer = none\r\nX = U\r\nR = none\r\nY = F\r\nZR = MOUSE5, O\r\nWALK = none\r\nmouse_camera = on\r\nmouse_invert_y = on\r\nmouse_sensitivity = 2.0\r\n");
         Sleep(1100); nnpad_poll(1);
         ok = 1;
         h->key('U', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 1ull << 2; h->key('U', 0);
@@ -1254,12 +1677,43 @@ int nnpad_selftest(const NnHidHooks *h) {
         h->key(VK_XBUTTON2, 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 1ull << 9; h->key(VK_XBUTTON2, 0);
         h->key('O', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 1ull << 9; h->key('O', 0);
         h->key('W', 1); h->key(VK_LCONTROL, 1); h->state(0, &btn, st, &attr); ok = ok && st[1] == 32767; h->key('W', 0); h->key(VK_LCONTROL, 0);
-        check(ok, "rebound in the file while running: X = U (left mouse no longer punches), ZR = MOUSE5 or O, WALK = none");
+        check(ok, "rebound in the file while running: X = U, ZR = MOUSE5 or O, WALK = none");
         h->state(0, &btn, st, &attr); Sleep(20); h->mouse(6, 6); h->state(0, &btn, st, &attr);
         check(st[3] > 0 && st[2] > rx1 * 3 / 2, "mouse_invert_y = on: mouse down = stick up; mouse_sensitivity = 2: about twice the deflection");
         h->kb(0);
         h->state(0, &btn, st, &attr);
         check(btn == 0 && st[0] == 0 && st[1] == 0, "keyboard off again: player 1 is the pad alone");
+    }
+
+    /* ---- [controller] logical button remapping, swap, unbind, persistence, raw state & prompt query */
+    {
+        unsigned g0 = nnpad_bindings_gen();
+        int ok = nnpad_pad_bind(6, 8, 1);           /* swap L (6) and ZL (8) */
+        ok = ok && nnpad_bindings_gen() > g0 && nnpad_pad_bind_mask(6) == (1u << 8) && nnpad_pad_bind_mask(8) == (1u << 6);
+        ok = ok && nnpad_pad_prompt_button(6) == 8 && nnpad_pad_prompt_button(8) == 6;
+        vj_clear(js[0], SDL_GAMEPAD_BUTTON_COUNT, 6);
+        SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 32767); settle();
+        h->state(0, &btn, st, &attr);
+        NnPadState raw;
+        ok = ok && (btn & 0xffff) == (1ull << 6) && nnpad_get_raw(0, &raw) && (raw.buttons & 0xffff) == (1ull << 8);
+        SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true); settle();
+        h->state(0, &btn, st, &attr);
+        ok = ok && (btn & 0xffff) == (1ull << 8);
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, false);
+        /* unbind Y (3) to none */
+        ok = ok && nnpad_pad_bind(3, -1, 0) && nnpad_pad_bind_mask(3) == 0 && nnpad_pad_prompt_button(3) == -1;
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_WEST, true); settle();
+        h->state(0, &btn, st, &attr);
+        ok = ok && (btn & 0xffff) == 0;
+        SDL_SetJoystickVirtualButton(js[0], SDL_GAMEPAD_BUTTON_WEST, false);
+        /* reload from controllers.ini to confirm persistence */
+        lock(); cfg_load(0); unlock();
+        ok = ok && nnpad_pad_bind_mask(6) == (1u << 8) && nnpad_pad_bind_mask(8) == (1u << 6) && nnpad_pad_bind_mask(3) == 0;
+        /* reset back to defaults */
+        ok = ok && nnpad_pad_reset() && nnpad_pad_bind_mask(6) == (1u << 6) && nnpad_pad_bind_mask(8) == (1u << 8) && nnpad_pad_bind_mask(3) == (1u << 3);
+        vj_clear(js[0], SDL_GAMEPAD_BUTTON_COUNT, 6); settle();
+        check(ok, "[controller] remap API: swap L/ZL, unbind Y, nnpad_get_raw stays unremapped, prompt query reflects remap, persists & resets");
     }
 
     /* ---- 8 pads, slot assignment */

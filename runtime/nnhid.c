@@ -641,10 +641,12 @@ static void fill_pad(uint64_t out, uint32_t id, int style_is_fullkey) {
             {0x0040, BTN_STICK_L, BTN_STICK_L}, {0x0080, BTN_STICK_R, BTN_STICK_R},
             {0x0001, BTN_UP, BTN_UP}, {0x0002, BTN_DOWN, BTN_DOWN}, {0x0004, BTN_LEFT, BTN_LEFT}, {0x0008, BTN_RIGHT, BTN_RIGHT},
         };
+        uint64_t xbtn = 0;
         for (size_t i = 0; i < sizeof xmap / sizeof xmap[0]; i++)
-            if (g->buttons & xmap[i].x) buttons |= 1ull << (g_label_layout ? xmap[i].label : xmap[i].pos);
-        if (g->lt >= 85) buttons |= 1ull << BTN_ZL;
-        if (g->rt >= 85) buttons |= 1ull << BTN_ZR;
+            if (g->buttons & xmap[i].x) xbtn |= 1ull << (g_label_layout ? xmap[i].label : xmap[i].pos);
+        if (g->lt >= 85) xbtn |= 1ull << BTN_ZL;
+        if (g->rt >= 85) xbtn |= 1ull << BTN_ZR;
+        buttons |= g_x_synth ? xbtn : nnpad_remap_buttons(xbtn);
         if (g->lx || g->ly) { lx = g->lx < -STICK_MAX ? -STICK_MAX : g->lx; ly = g->ly < -STICK_MAX ? -STICK_MAX : g->ly; }
         rx = g->rx < -STICK_MAX ? -STICK_MAX : g->rx;
         ry = g->ry < -STICK_MAX ? -STICK_MAX : g->ry;
@@ -702,10 +704,17 @@ static void hid_GetNpadStyleSet(Ctx *c) {   /* (const NpadIdType &) */
  * nnhid_menu_read is player 1 for the menu while the game is held (it polls nothing then): the test scripts, the keyboard
  * player's keys and the first controller, without the side effects of a game poll (input sequence, recording, statistics). */
 int pcmenu_gate(uint32_t id, uint64_t buttons);
-static void pad_gate(uint64_t out, uint32_t id) { if (pcmenu_gate(id, rd64(out + 8))) memset((void *)(uintptr_t)(out + 8), 0, 0x18); }
-uint32_t nnhid_menu_pad(void) {                                /* the pad's buttons alone, as they are: what a rebinding takes */
+static void pad_gate(uint64_t out, uint32_t id) {
+    uint64_t b = rd64(out + 8);
+    if (id == 0 && sdl_on() && devices_live()) {
+        NnPadState raw;
+        if (nnpad_get_raw(0, &raw) && (raw.buttons & 0xc00ull) == 0xc00ull) b |= 0xc00ull; /* physical Start+Select always opens PC Settings */
+    }
+    if (pcmenu_gate(id, b)) memset((void *)(uintptr_t)(out + 8), 0, 0x18);
+}
+uint32_t nnhid_menu_pad(void) {                                /* the pad's unremapped buttons alone: what a rebinding capture takes */
     NnPadState ps;
-    return sdl_on() && devices_live() && nnpad_get(0, &ps) ? (uint32_t)ps.buttons & 0xffff : 0;
+    return sdl_on() && devices_live() && nnpad_get_raw(0, &ps) ? (uint32_t)ps.buttons & 0xffff : 0;
 }
 void nnhid_menu_read(uint64_t *buttons, int *lx, int *ly, int swap_ab) {      /* swap_ab: the pad's A and B, not the keys' */
     static const struct { int vk, bit; } map[] = {{'Z', BTN_A}, {'X', BTN_B}, {'J', BTN_LEFT}, {'I', BTN_UP}, {'L', BTN_RIGHT}, {'K', BTN_DOWN},
@@ -714,10 +723,32 @@ void nnhid_menu_read(uint64_t *buttons, int *lx, int *ly, int swap_ab) {      /*
     int x = (key_for(0, VK_RIGHT, 18) - key_for(0, VK_LEFT, 16)) * STICK_MAX, y = (key_for(0, VK_UP, 17) - key_for(0, VK_DOWN, 19)) * STICK_MAX;
     NnPadState ps;
     for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) if (key_for(0, map[i].vk, map[i].bit)) b |= 1ull << map[i].bit;
-    if (sdl_on() && devices_live() && nnpad_get(0, &ps)) { b |= swap_ab ? (ps.buttons & ~3ull) | (ps.buttons & 1) << 1 | (ps.buttons >> 1 & 1) : ps.buttons; if (ps.lx || ps.ly) { x = ps.lx; y = ps.ly; } }
+    if (sdl_on() && devices_live() && nnpad_get_raw(0, &ps)) { b |= swap_ab ? (ps.buttons & ~3ull) | (ps.buttons & 1) << 1 | (ps.buttons >> 1 & 1) : ps.buttons; if (ps.lx || ps.ly) { x = ps.lx; y = ps.ly; } }
     *buttons = b; *lx = x; *ly = y;
 }
 int nnhid_menu_key(int vk) { return key(vk); }
+int nnhid_menu_scan_vk(void) {                                 /* first bindable keyboard key or mouse button currently held (0 = none; Esc & F1 excluded) */
+    static const int vks[] = {
+        VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2,
+        'A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z',
+        '0','1','2','3','4','5','6','7','8','9',
+        VK_SPACE, VK_RETURN, VK_BACK, VK_TAB,
+        VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN,
+        VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU,
+        VK_PRIOR, VK_NEXT, VK_HOME, VK_END, VK_INSERT, VK_DELETE,
+        VK_F1 + 1, VK_F1 + 2, VK_F1 + 3, VK_F1 + 4, VK_F1 + 5, VK_F1 + 6, VK_F1 + 7, VK_F1 + 8, VK_F1 + 9, VK_F1 + 10, VK_F1 + 11,
+        VK_NUMPAD0, VK_NUMPAD0 + 1, VK_NUMPAD0 + 2, VK_NUMPAD0 + 3, VK_NUMPAD0 + 4, VK_NUMPAD0 + 5, VK_NUMPAD0 + 6, VK_NUMPAD0 + 7, VK_NUMPAD0 + 8, VK_NUMPAD0 + 9,
+        VK_MULTIPLY, VK_ADD, VK_SUBTRACT, VK_DECIMAL, VK_DIVIDE,
+        VK_OEM_1, VK_OEM_PLUS, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7,
+    };
+    if (!keyboard_ours()) return 0;
+    for (size_t i = 0; i < sizeof vks / sizeof vks[0]; i++) {
+        int vk = vks[i];
+        int down = g_kb_test_on ? g_kb_test[vk & 0xff] : (GetAsyncKeyState(vk) & 0x8000) != 0;
+        if (down) return vk;
+    }
+    return 0;
+}
 static void hid_GetNpadState_FullKey(Ctx *c) { fill_pad(A0, rd32(A1), 1); pad_gate(A0, rd32(A1)); }
 static void hid_GetNpadState_Other(Ctx *c) { fill_pad(A0, rd32(A1), 0); }
 static void hid_GetPlayerLedPattern(Ctx *c) {               /* the console's patterns for players 1..8 */
