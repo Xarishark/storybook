@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Storybook picture-book logo and icon options on one sheet. Capture: logo-icons-picturebook.png (1280 x 1000). -->
+<html lang="en"><head><meta charset="utf-8"><title>Storybook logo and icons</title>
+<style>
+@font-face { font-family: "Marcellus"; src: url("../../launcher/ui/fonts/Marcellus-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-Regular.ttf"); }
+body { margin: 0; background: #eeebe3; font-family: "Marcellus", serif; color: #46586e; }
+.sheet { width: 1280px; padding: 40px 64px 48px; box-sizing: border-box; }
+h2 { font-weight: 400; font-size: 15px; letter-spacing: 4px; color: #5f8f7f; text-transform: uppercase; margin: 0 0 14px; }
+.logo { display: flex; justify-content: center; margin-bottom: 26px; }
+.logo img { width: 640px; }
+.opts { display: flex; justify-content: space-between; gap: 30px; }
+.opt { flex: 1; text-align: center; }
+.opt .big { width: 240px; height: 240px; }
+.opt .name { font-size: 22px; margin: 10px 0 2px; letter-spacing: 1px; }
+.opt .note { font-family: "Source Sans 3"; font-size: 14px; color: #7a8796; margin-bottom: 14px; }
+.sizes { display: flex; align-items: flex-end; justify-content: center; gap: 14px; padding: 14px; border-radius: 10px; }
+.sizes.dark { background: #20262c; margin-top: 8px; }
+.sizes.light { background: #ffffff; border: 1px solid #dcd8cc; }
+</style></head><body><div class="sheet">
+  <h2>Logo</h2>
+  <div class="logo"><img src="../images/storybook-logo-flat.svg" alt="Storybook"></div>
+  <h2>Icon options</h2>
+  <div class="opts"></div>
+</div>
+<script>
+const O = [['a', 'A · Paper medallion', 'The cut-paper scene inside a ring of leaves'],
+           ['b', 'B · Ink tile', 'A paper cut-out on the slate-blue brush colour'],
+           ['c', 'C · Wreath monogram', 'A Cinzel S in a leaf wreath, over a small book']];
+document.querySelector('.opts').innerHTML = O.map(([k, n, d]) => {
+  const src = `../images/storybook-pb-icon-${k}.svg`;
+  const row = [64, 48, 32, 24, 16].map(s => `<img src="${src}" width="${s}" height="${s}">`).join('');
+  return `<div class="opt"><img class="big" src="${src}"><div class="name">${n}</div><div class="note">${d}</div>
+    <div class="sizes light">${row}</div><div class="sizes dark">${row}</div></div>`; }).join('');
+</script></body></html>
