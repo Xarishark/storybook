@@ -1,0 +1,403 @@
+<!doctype html>
+<!--
+  Storybook launcher mockup: the title, set-up and build screens on the launcher's 1280 x 800 stage.
+  A design reference for launcher/ui (launcher.rml / launcher.rcss), not the launcher itself.
+  Open it in a browser; ?screen=title|setup|build shows one screen, no parameter shows all three.
+  The pictures beside it (launcher-*.png) are this page captured at 1280 x 800. Versions, counts, times and sizes on
+  the screens are placeholders.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storybook launcher mockup</title>
+<style>
+@font-face { font-family: "Marcellus"; src: url("../../launcher/ui/fonts/Marcellus-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-SemiBold.ttf"); font-weight: 600; }
+
+/* Colours: night forest #04120e to #1f5546, pine #2a8a62 to #5fd39a, parchment #fff7e2 to #e3c88a,
+   ink #3a2614, gold #e8c46e (rules, the chosen row), plum #6b2a5c to #c04d8f (the cover, the ribbon),
+   firefly #ffe9a0. Marcellus for headings and the menu, Source Sans 3 for the rest (both OFL). */
+:root {
+  --night0: #04120e; --night1: #0c2b23; --night2: #1f5546;
+  --pine: #2a8a62; --pine-hi: #5fd39a;
+  --paper: #fbf1d6; --paper-hi: #fff9e8; --paper-lo: #e3c88a;
+  --ink: #3a2614; --ink-soft: #7a5a36;
+  --gold: #e8c46e; --gold-lo: #b9853a;
+  --plum: #6b2a5c; --plum-hi: #c04d8f;
+  --fly: #ffe9a0;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #020806; }
+body { font-family: "Source Sans 3", sans-serif; color: var(--ink); }
+.screen { position: relative; width: 1280px; height: 800px; overflow: hidden; margin: 0 auto 24px; }
+body.single .screen { margin: 0; }
+
+/* ---- the backdrop: a forest at night, moonlight from the top right, fireflies ---- */
+.bg { position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 46% 52% at 82% 8%, #fff1c255, #ffd98a18 45%, transparent 70%),
+    radial-gradient(ellipse 70% 60% at 50% 40%, var(--night2), var(--night1) 55%, var(--night0)); }
+.bg svg { position: absolute; left: 0; bottom: 0; width: 1280px; height: 800px; }
+.fly { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--fly);
+  box-shadow: 0 0 10px 4px #ffe9a088; opacity: .85; }
+
+/* ---- the book: a plum cover, two parchment pages, a gold rule round each page ---- */
+.book { position: absolute; left: 70px; top: 52px; width: 1140px; height: 640px; }
+.cover { position: absolute; inset: 0; border-radius: 18px;
+  background: linear-gradient(180deg, #8a3a74, #4a1a3e); box-shadow: 0 30px 60px #000a, inset 0 0 0 3px #2a0d22; }
+.page { position: absolute; top: 14px; width: 548px; height: 612px; padding: 46px 52px 40px;
+  background: linear-gradient(90deg, var(--paper-hi), var(--paper) 70%, #ecd9a6); }
+.page.left { left: 22px; border-radius: 10px 4px 4px 10px; }
+.page.right { right: 22px; border-radius: 4px 10px 10px 4px; background: linear-gradient(270deg, var(--paper-hi), var(--paper) 70%, #ecd9a6); }
+.page.left::after, .page.right::after { content: ""; position: absolute; top: 0; bottom: 0; width: 46px; }
+.page.left::after { right: 0; background: linear-gradient(90deg, transparent, #c9a560aa); }
+.page.right::after { left: 0; background: linear-gradient(270deg, transparent, #c9a560aa); }
+.frame { position: absolute; inset: 18px; border: 1.5px solid #c9a56099; border-radius: 6px; pointer-events: none; }
+.frame::before { content: ""; position: absolute; inset: 5px; border: 1px solid #c9a56055; border-radius: 4px; }
+.corner { position: absolute; width: 26px; height: 26px; color: var(--gold-lo); }
+.corner svg { width: 100%; height: 100%; }
+.c-tl { left: 12px; top: 12px; } .c-tr { right: 12px; top: 12px; transform: scaleX(-1); }
+.c-bl { left: 12px; bottom: 12px; transform: scaleY(-1); } .c-br { right: 12px; bottom: 12px; transform: scale(-1); }
+.folio { position: absolute; bottom: 30px; font-family: "Marcellus"; font-size: 15px; color: var(--ink-soft); letter-spacing: 2px; }
+.page.left .folio { left: 0; right: 0; text-align: center; }
+.page.right .folio { left: 0; right: 0; text-align: center; }
+.ribbon { position: absolute; left: 50%; top: 626px; margin-left: 22px; width: 26px; height: 50px;
+  background: linear-gradient(180deg, #c04d8f, #8a2f68); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
+
+/* ---- type ---- */
+h1, h2 { font-family: "Marcellus"; font-weight: 400; margin: 0; color: var(--ink); }
+h2 { font-size: 30px; letter-spacing: 1px; }
+.kicker { font-family: "Marcellus"; font-size: 14px; letter-spacing: 4px; color: var(--pine); text-transform: uppercase; }
+.rule { height: 14px; margin: 14px 0 18px; display: flex; align-items: center; gap: 10px; color: var(--gold-lo); }
+.rule::before, .rule::after { content: ""; flex: 1; height: 1.5px; background: linear-gradient(90deg, transparent, var(--gold-lo), transparent); }
+.rule span { font-size: 14px; }
+p { font-size: 18px; line-height: 1.5; margin: 0 0 12px; color: #4a3420; }
+em { font-style: normal; color: var(--plum); font-weight: 600; }
+
+/* ---- title: the contents page ---- */
+.logo { display: block; width: 460px; margin: -26px auto -16px; }
+.toc { list-style: none; margin: 0; padding: 0; }
+.toc li { position: relative; display: flex; align-items: baseline; gap: 12px; height: 48px; padding: 10px 16px 0 52px;
+  font-family: "Marcellus"; font-size: 24px; color: #5a4128; }
+.toc li .num { position: absolute; left: 14px; font-size: 18px; color: var(--ink-soft); width: 30px; }
+.toc li .dots { flex: 1; border-bottom: 2px dotted #b9955a; transform: translateY(-6px); }
+.toc li .pg { font-size: 18px; color: var(--ink-soft); }
+.toc li.dim { opacity: .45; }
+.toc li.on { color: var(--ink); }
+.toc li.on::before { content: ""; position: absolute; inset: 2px 0 2px 0; border-radius: 6px;
+  background: linear-gradient(90deg, #e8c46e66, #e8c46e22 70%, transparent); box-shadow: inset 3px 0 0 var(--plum-hi); }
+.toc li.on .num { color: var(--plum); }
+.toc li.on .leaf { position: absolute; left: -26px; top: 15px; width: 22px; height: 22px; color: var(--pine); }
+.toc li > * { position: relative; }
+.tag { font-family: "Source Sans 3"; font-weight: 600; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--paper-hi); background: var(--plum); border-radius: 10px; padding: 2px 9px; transform: translateY(-3px); }
+
+.plate { position: relative; height: 250px; margin: -8px -8px 18px; border-radius: 8px; overflow: hidden;
+  background: radial-gradient(ellipse 60% 70% at 50% 30%, #1f5546, #0c2b23 70%, #04120e); }
+.plate::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 2px #b9853a88, inset 0 0 0 6px #fbf1d6, inset 0 0 0 7.5px #b9853a66; }
+.plate svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.status { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 8px;
+  background: #ffffff66; border: 1.5px solid #c9a56099; }
+.status .seal { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 40% 35%, #5fd39a, #1f6b52); color: #fff; font-family: "Marcellus"; font-size: 22px; box-shadow: 0 0 0 3px #e8c46e; }
+.status .t { font-family: "Marcellus"; font-size: 20px; }
+.status .d { font-size: 15px; color: var(--ink-soft); }
+
+/* ---- the hint bar ---- */
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; padding: 0 40px; gap: 34px;
+  background: linear-gradient(180deg, #04120ecc, #020806f2); border-top: 1.5px solid #e8c46e55;
+  font-family: "Marcellus"; font-size: 20px; color: #f6e9c8; }
+.foot .info { flex: 1; display: flex; align-items: center; gap: 12px; font-family: "Source Sans 3"; font-size: 15px; color: #cbbd98; }
+.foot .info img { width: 34px; height: 34px; }
+.hint { display: flex; align-items: center; gap: 10px; }
+.gl { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 2px solid #e8c46e; color: #e8c46e;
+  font-family: "Source Sans 3"; font-weight: 600; font-size: 15px; }
+
+/* ---- set up ---- */
+.crumb { font-family: "Marcellus"; font-size: 16px; letter-spacing: 2px; color: var(--ink-soft); margin-bottom: 8px; }
+.crumb b { color: var(--pine); font-weight: 400; }
+.label { font-family: "Source Sans 3"; font-weight: 600; font-size: 13px; letter-spacing: 2.5px; color: var(--ink-soft); margin: 2px 0 8px; }
+.field { display: flex; gap: 10px; margin-bottom: 18px; }
+.input { flex: 1; height: 46px; padding: 0 14px; display: flex; align-items: center; border-radius: 6px; background: #fffdf5;
+  border: 1.5px solid #b9955a; font-size: 16px; color: var(--ink); font-family: "Source Sans 3"; box-shadow: inset 0 2px 4px #c9a56044; }
+.btn { height: 46px; padding: 0 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 23px;
+  font-family: "Marcellus"; font-size: 19px; color: var(--ink); background: linear-gradient(180deg, #fff6dc, #ecd9a6); border: 1.5px solid #b9955a; }
+.btn.primary { color: #fff9e8; background: linear-gradient(180deg, #3aa576, #1f6b52); border-color: #0e3a2d; box-shadow: 0 0 0 3px #e8c46e88, 0 6px 16px #1f6b5255; }
+.row { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+.switch { flex: none; width: 50px; height: 28px; border-radius: 14px; background: #d8c391; border: 1.5px solid #b9955a; position: relative; margin-top: 2px; }
+.switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fffdf5; box-shadow: 0 1px 2px #0004; }
+.switch.on { background: #2a8a62; border-color: #1f6b52; }
+.switch.on::after { left: 25px; }
+.row .name { font-family: "Marcellus"; font-size: 19px; }
+.row .note { font-size: 15px; color: var(--ink-soft); line-height: 1.35; }
+.checks { list-style: none; margin: 6px 0 22px; padding: 0; }
+.checks li { display: flex; gap: 12px; align-items: center; height: 38px; font-size: 17px; border-bottom: 1px dashed #c9a56088; }
+.checks li .mk { flex: none; width: 20px; height: 20px; color: var(--pine); }
+.checks li .r { margin-left: auto; color: var(--ink-soft); font-size: 15px; }
+.checks li.run { color: var(--ink); font-weight: 600; }
+.checks li.run .mk { color: var(--plum-hi); }
+.checks li.wait { opacity: .5; }
+.actions { display: flex; align-items: center; gap: 14px; }
+.actions .hold { flex: 1; font-size: 15px; color: var(--ink-soft); }
+.small { font-size: 14px; color: var(--ink-soft); text-align: center; margin-top: 20px; letter-spacing: .3px; }
+
+/* ---- build ---- */
+.steps { list-style: none; margin: 4px 0 0; padding: 0; }
+.steps li { display: flex; gap: 16px; align-items: center; padding: 11px 14px; margin-bottom: 6px; border-radius: 8px; }
+.steps .n { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-family: "Marcellus"; font-size: 17px;
+  border: 1.5px solid #b9955a; color: var(--ink-soft); background: #fffdf5; }
+.steps .t { font-family: "Marcellus"; font-size: 21px; }
+.steps .note { font-size: 14px; color: var(--ink-soft); }
+.steps .r { margin-left: auto; font-size: 15px; color: var(--ink-soft); }
+.steps li.done .n { background: radial-gradient(circle at 40% 35%, #5fd39a, #1f6b52); border-color: #e8c46e; color: #fff; }
+.steps li.run { background: linear-gradient(90deg, #e8c46e66, #e8c46e22 70%, transparent); box-shadow: inset 3px 0 0 var(--plum-hi); }
+.steps li.run .n { border: 2px solid var(--plum-hi); color: var(--plum); font-weight: 600; }
+.steps li.wait { opacity: .5; }
+.moon { position: relative; width: 330px; height: 330px; margin: 4px auto 0; }
+.moon svg { position: absolute; inset: 0; }
+.moon .pct { position: absolute; left: 0; right: 0; top: 122px; text-align: center; font-family: "Marcellus"; font-size: 58px; color: var(--ink); }
+.moon .of { position: absolute; left: 0; right: 0; top: 196px; text-align: center; font-size: 15px; letter-spacing: 2px; color: var(--ink-soft); text-transform: uppercase; }
+.say { text-align: center; font-family: "Marcellus"; font-size: 19px; color: #4a3420; margin: 6px 20px 18px; line-height: 1.45; }
+.say::before { content: "\201C"; color: var(--gold-lo); font-size: 28px; line-height: 0; margin-right: 2px; }
+.say::after { content: "\201D"; color: var(--gold-lo); font-size: 28px; line-height: 0; margin-left: 2px; }
+.centered { display: flex; justify-content: center; gap: 14px; }
+</style>
+</head>
+<body>
+
+<!-- shared pieces, copied into each screen by the script at the bottom -->
+<template id="backdrop">
+  <div class="bg">
+    <svg viewBox="0 0 1280 800" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#174536"/><stop offset="1" stop-color="#0a241c"/></linearGradient>
+        <linearGradient id="near" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a21"/><stop offset="1" stop-color="#030d0a"/></linearGradient>
+        <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bff5dc" stop-opacity="0"/><stop offset="1" stop-color="#bff5dc" stop-opacity=".12"/></linearGradient>
+      </defs>
+      <g id="far-pines" fill="url(#far)" opacity=".9"></g>
+      <rect x="0" y="420" width="1280" height="300" fill="url(#haze)"/>
+      <g id="near-pines" fill="url(#near)"></g>
+    </svg>
+    <div class="flies"></div>
+  </div>
+</template>
+
+<template id="corners">
+  <div class="corner c-tl"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 24V8a6 6 0 0 1 6-6h16"/><path d="M7 24V12a5 5 0 0 1 5-5h12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></div>
+  <div class="corner c-tr"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 24V8a6 6 0 0 1 6-6h16"/><path d="M7 24V12a5 5 0 0 1 5-5h12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></div>
+  <div class="corner c-bl"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 24V8a6 6 0 0 1 6-6h16"/><path d="M7 24V12a5 5 0 0 1 5-5h12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></div>
+  <div class="corner c-br"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 24V8a6 6 0 0 1 6-6h16"/><path d="M7 24V12a5 5 0 0 1 5-5h12"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg></div>
+  <div class="frame"></div>
+</template>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M3 21C3 11 9 4 21 3c-1 12-8 18-18 18Z" fill="currentColor"/><path d="M4 20 15 9" stroke="#fbf1d6" stroke-width="1.6" fill="none"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7 12.5 3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="quill" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></symbol>
+  <symbol id="dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 3"/></symbol>
+</svg>
+
+<!-- ======================================================================= title: the contents page -->
+<section class="screen" data-screen="title">
+  <div class="backdrop"></div>
+  <div class="book">
+    <div class="cover"></div>
+    <div class="page left">
+      <div class="corners"></div>
+      <img class="logo" src="../images/storybook-logo.svg" alt="Storybook">
+      <ul class="toc">
+        <li class="on"><svg class="leaf"><use href="#leaf"/></svg><span class="num">I</span><span>Play</span><span class="dots"></span><span class="pg">1</span></li>
+        <li><span class="num">II</span><span>Mods</span><span class="dots"></span><span class="pg">2</span></li>
+        <li><span class="num">III</span><span>Settings</span><span class="dots"></span><span class="pg">3</span></li>
+        <li><span class="num">IV</span><span>Your dump</span><span class="dots"></span><span class="pg">4</span></li>
+        <li><span class="num">V</span><span>Update</span><span class="tag">New</span><span class="dots"></span><span class="pg">5</span></li>
+        <li class="dim"><span class="num">VI</span><span>Quit</span><span class="dots"></span><span class="pg">6</span></li>
+      </ul>
+      <div class="folio">— i —</div>
+    </div>
+    <div class="page right">
+      <div class="corners"></div>
+      <div class="plate"><svg class="plate-art" viewBox="0 0 444 250" preserveAspectRatio="xMidYMid slice"></svg></div>
+      <div class="kicker">Chapter I</div>
+      <h2>Play</h2>
+      <div class="rule"><span>❦</span></div>
+      <p>Open the book where you left off. The game starts from the copy built from <em>your own dump</em>.</p>
+      <div class="status">
+        <div class="seal">✓</div>
+        <div><div class="t">Your game is ready</div><div class="d">Built from your dump · 2 mods on</div></div>
+      </div>
+      <div class="folio">— ii —</div>
+    </div>
+    <div class="ribbon"></div>
+  </div>
+  <div class="foot">
+    <div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div>
+    <div class="hint"><span class="gl">A</span>Open</div>
+  </div>
+</section>
+
+<!-- ======================================================================= set up: the dump -->
+<section class="screen" data-screen="setup">
+  <div class="backdrop"></div>
+  <div class="book">
+    <div class="cover"></div>
+    <div class="page left">
+      <div class="corners"></div>
+      <div class="crumb">STORYBOOK <b>›</b> YOUR DUMP</div>
+      <div class="kicker">Chapter IV</div>
+      <h2>Before the story begins</h2>
+      <div class="rule"><span>❦</span></div>
+      <p>Point the launcher at <em>your own dump</em> of Bayonetta Origins: Cereza and the Lost Demon, a folder with <em>exefs</em> and <em>romfs</em> inside, or its .xci or .nsp with your console's keys.</p>
+      <p>Nothing is downloaded, decrypted or sent anywhere. The game is built on your PC, from your copy, and stays there.</p>
+      <div class="plate" style="height:170px;margin-top:18px"><svg class="plate-art" viewBox="0 0 444 170" preserveAspectRatio="xMidYMid slice"></svg></div>
+      <div class="folio">— vii —</div>
+    </div>
+    <div class="page right">
+      <div class="corners"></div>
+      <div class="label">DUMP FOLDER</div>
+      <div class="field"><div class="input">D:\Switch\Dumps\Bayonetta Origins</div><div class="btn">Browse</div></div>
+      <div class="row">
+        <div class="switch"></div>
+        <div><div class="name">Copy the game data here</div><div class="note">Your dump stays whole. Free on the same drive, about 9 GB from another.</div></div>
+      </div>
+      <ul class="checks">
+        <li><svg class="mk"><use href="#check"/></svg>Found exefs and romfs<span class="r">ok</span></li>
+        <li><svg class="mk"><use href="#check"/></svg>The supported version<span class="r">ok</span></li>
+        <li class="run"><svg class="mk"><use href="#quill"/></svg>Checking the files<span class="r">2,140 of 6,812</span></li>
+        <li class="wait"><svg class="mk"><use href="#dot"/></svg>Free space for the build<span class="r">about 6 GB</span></li>
+      </ul>
+      <div class="actions">
+        <div class="hold">Checking your dump. This takes a minute.</div>
+        <div class="btn primary">Checking…</div>
+      </div>
+      <div class="small">About 15 minutes on 16 threads · Close the window any time; it resumes</div>
+      <div class="folio">— viii —</div>
+    </div>
+    <div class="ribbon"></div>
+  </div>
+  <div class="foot">
+    <div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div>
+    <div class="hint"><span class="gl">A</span>OK</div>
+  </div>
+</section>
+
+<!-- ======================================================================= build: chapters and the moon -->
+<section class="screen" data-screen="build">
+  <div class="backdrop"></div>
+  <div class="book">
+    <div class="cover"></div>
+    <div class="page left">
+      <div class="corners"></div>
+      <div class="crumb">STORYBOOK <b>›</b> BUILDING</div>
+      <h2 style="margin:6px 0 2px">Writing your copy</h2>
+      <div class="rule"><span>❦</span></div>
+      <ul class="steps">
+        <li class="done"><div class="n">I</div><div><div class="t">Read the dump</div><div class="note">exefs, romfs and the update</div></div><div class="r">0:12</div></li>
+        <li class="done"><div class="n">II</div><div><div class="t">Lift the code</div><div class="note">ARM64 to C, function by function</div></div><div class="r">2:48</div></li>
+        <li class="run"><div class="n">III</div><div><div class="t">Compile</div><div class="note">1,284 of 2,960 files</div></div><div class="r">4:05</div></li>
+        <li class="wait"><div class="n">IV</div><div><div class="t">Link</div><div class="note">the game, in one executable</div></div><div class="r"></div></li>
+        <li class="wait"><div class="n">V</div><div><div class="t">Shaders and textures</div><div class="note">ready for your GPU</div></div><div class="r"></div></li>
+      </ul>
+      <div class="folio">— ix —</div>
+    </div>
+    <div class="page right">
+      <div class="corners"></div>
+      <div class="moon">
+        <svg viewBox="0 0 330 330">
+          <defs>
+            <radialGradient id="mface" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffbea"/><stop offset=".6" stop-color="#fbe7a8"/><stop offset="1" stop-color="#e9c46a"/></radialGradient>
+            <linearGradient id="vine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset="1" stop-color="#1f6b52"/></linearGradient>
+          </defs>
+          <circle cx="165" cy="165" r="150" fill="none" stroke="#c9a56066" stroke-width="10"/>
+          <circle cx="165" cy="165" r="150" fill="none" stroke="url(#vine)" stroke-width="10" stroke-linecap="round"
+                  stroke-dasharray="942.5" stroke-dashoffset="433.5" transform="rotate(-90 165 165)"/>
+          <g id="leaves"></g>
+          <circle cx="165" cy="165" r="128" fill="none" stroke="#c9a560" stroke-width="1.2" stroke-dasharray="2 6"/>
+          <circle cx="165" cy="165" r="112" fill="url(#mface)" opacity=".55"/>
+        </svg>
+        <div class="pct">54%</div>
+        <div class="of">Chapter III of V</div>
+      </div>
+      <div class="say">Turning the pages: compiling 1,284 of 2,960 files, about 6 minutes left.</div>
+      <div class="centered"><div class="btn">Stop</div><div class="btn">Show log</div></div>
+      <div class="folio">— x —</div>
+    </div>
+    <div class="ribbon"></div>
+  </div>
+  <div class="foot">
+    <div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div>
+    <div class="hint"><span class="gl">A</span>OK</div>
+  </div>
+</section>
+
+<script>
+// a seeded random, so every capture is the same
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+function pine(cx, base, h, w, tiers) {
+  // stacked tiers with drooping hems: the same fir as the icon's
+  const top = base - h; let d = `M${cx} ${top}`; const R = [];
+  for (let i = 0; i < tiers; i++) { const t = (i + 1) / tiers, y = top + h * t * .92, hw = w / 2 * (.35 + .65 * t); R.push([cx + hw, y, cx + hw * .55, y - h * .06]); }
+  R.forEach(([x, y, ix, iy], i) => { d += ` Q${x - (x - cx) * .25} ${y - h * .08} ${x} ${y}`; if (i < tiers - 1) d += ` Q${(x + ix) / 2} ${y - h * .01} ${ix} ${iy + h * .02}`; });
+  d += ` L${cx + w * .06} ${base + 40} L${cx - w * .06} ${base + 40}`;
+  for (let i = tiers - 1; i >= 0; i--) {
+    const [x, y, ix, iy] = R[i], lx = 2 * cx - x, lix = 2 * cx - ix;
+    d += i < tiers - 1 ? ` L${lix} ${iy + h * .02} Q${(lx + lix) / 2} ${y - h * .01} ${lx} ${y}` : ` L${lx} ${y}`;
+    d += ` Q${lx + (cx - lx) * .25} ${y - h * .08} ` + (i > 0 ? `${2 * cx - R[i - 1][2]} ${R[i - 1][3] + h * .02}` : `${cx} ${top}`);
+  }
+  return d + 'Z';
+}
+const NS = 'http://www.w3.org/2000/svg';
+function addPath(g, d, attrs = {}) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); for (const k in attrs) p.setAttribute(k, attrs[k]); g.appendChild(p); }
+
+document.querySelectorAll('.screen').forEach(screen => {
+  seed = 7;
+  const bd = document.getElementById('backdrop').content.cloneNode(true);
+  const far = bd.querySelector('#far-pines'), near = bd.querySelector('#near-pines');
+  far.removeAttribute('id'); near.removeAttribute('id');
+  for (let x = -30; x < 1320; x += 46 + rnd() * 30) addPath(far, pine(x, 640 + rnd() * 40, 220 + rnd() * 160, 90 + rnd() * 50, 5));
+  for (let x = -60; x < 1340; x += 120 + rnd() * 90) addPath(near, pine(x, 760 + rnd() * 30, 300 + rnd() * 220, 150 + rnd() * 70, 6));
+  const flies = bd.querySelector('.flies');
+  for (let i = 0; i < 22; i++) { const f = document.createElement('div'); f.className = 'fly';
+    const x = rnd() * 1280, y = 300 + rnd() * 420; f.style.left = x + 'px'; f.style.top = y + 'px';
+    const s = 3 + rnd() * 4; f.style.width = f.style.height = s + 'px'; f.style.opacity = .4 + rnd() * .6; flies.appendChild(f); }
+  screen.querySelector('.backdrop').replaceWith(bd);
+  screen.querySelectorAll('.corners').forEach(c => c.replaceWith(document.getElementById('corners').content.cloneNode(true)));
+
+  // the engraved plates: moon, pines, fireflies, in the icon's colours
+  screen.querySelectorAll('.plate-art').forEach(svg => {
+    const [, , W, H] = svg.getAttribute('viewBox').split(' ').map(Number);
+    svg.innerHTML = `<defs><radialGradient id="pm" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffbea"/><stop offset=".6" stop-color="#fbe7a8"/><stop offset="1" stop-color="#e9c46a"/></radialGradient>
+      <radialGradient id="ph" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff1c2" stop-opacity=".6"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="pp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd39a"/><stop offset=".55" stop-color="#2a8a62"/><stop offset="1" stop-color="#14503b"/></linearGradient>
+      <linearGradient id="pb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f6b52"/><stop offset="1" stop-color="#0e3a2d"/></linearGradient></defs>`;
+    const mx = W * .68, my = H * .34, mr = H * .2;
+    svg.insertAdjacentHTML('beforeend', `<circle cx="${mx}" cy="${my}" r="${mr * 2.4}" fill="url(#ph)"/><circle cx="${mx}" cy="${my}" r="${mr}" fill="url(#pm)"/>`);
+    for (let i = 0; i < 18; i++) svg.insertAdjacentHTML('beforeend', `<circle cx="${rnd() * W}" cy="${rnd() * H * .5}" r="${.6 + rnd()}" fill="#fff3cf" opacity="${.4 + rnd() * .5}"/>`);
+    const g1 = document.createElementNS(NS, 'g'); g1.setAttribute('fill', 'url(#pb)'); svg.appendChild(g1);
+    for (let x = -10; x < W + 20; x += 22 + rnd() * 16) addPath(g1, pine(x, H * .98, H * (.35 + rnd() * .2), 30 + rnd() * 16, 4));
+    const g2 = document.createElementNS(NS, 'g'); g2.setAttribute('fill', 'url(#pp)'); g2.setAttribute('stroke', '#0a2a20'); g2.setAttribute('stroke-width', '1.5'); svg.appendChild(g2);
+    for (const [fx, fh, fw] of [[.18, .62, 62], [.32, .48, 48], [.84, .55, 56], [.95, .4, 40]]) addPath(g2, pine(W * fx, H * 1.02, H * fh, fw, 5));
+    for (let i = 0; i < 12; i++) svg.insertAdjacentHTML('beforeend', `<circle cx="${rnd() * W}" cy="${H * (.45 + rnd() * .5)}" r="${1.2 + rnd() * 1.6}" fill="#ffe9a0" style="filter:drop-shadow(0 0 4px #ffe9a0)"/>`);
+  });
+
+  // leaves along the build ring, up to the progress
+  const leaves = screen.querySelector('#leaves');
+  if (leaves) { const p = .54;
+    for (let a = 0.03; a < p; a += .055) { const t = a * 2 * Math.PI - Math.PI / 2, x = 165 + 150 * Math.cos(t), y = 165 + 150 * Math.sin(t), side = (Math.round(a / .055) % 2) ? 1 : -1;
+      leaves.insertAdjacentHTML('beforeend', `<path d="M0 0C4 -8 12 -10 18 -8C14 -2 8 2 0 0Z" fill="#3aa576" transform="translate(${x} ${y}) rotate(${a * 360 + (side > 0 ? 0 : 180)})"/>`); }
+    const t = p * 2 * Math.PI - Math.PI / 2;
+    leaves.insertAdjacentHTML('beforeend', `<circle cx="${165 + 150 * Math.cos(t)}" cy="${165 + 150 * Math.sin(t)}" r="9" fill="#ffe9a0" style="filter:drop-shadow(0 0 8px #ffe9a0)"/>`);
+  }
+});
+
+const want = new URLSearchParams(location.search).get('screen');
+if (want) { document.body.classList.add('single'); document.querySelectorAll('.screen').forEach(s => { if (s.dataset.screen !== want) s.remove(); }); }
+</script>
+</body>
+</html>
