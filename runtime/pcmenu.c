@@ -49,6 +49,7 @@ static const unsigned char k_font_uib[] = {
 
 extern volatile LONG g_guest_frozen;                       /* hostrt.c */
 extern volatile LONG g_display_close;                      /* display.c: the window is being closed (the game must run to exit) */
+__declspec(dllimport) extern volatile int game_cutscene_fps; /* game_shim_eh.c (the game library) */
 void nnhid_menu_read(uint64_t *buttons, int *lx, int *ly, int swap_ab);       /* nnhid.c */
 int nnhid_menu_key(int vk);
 uint32_t nnhid_menu_pad(void);
@@ -62,7 +63,7 @@ void display_mouse_want(int on);
 
 /* A_PROMPTS..A_LAYOUT, A_MCAM..A_PAD_RESET: keys of controllers.ini. A_PAGE_*: subpages for Keyboard & Mouse and Controller remapping. A_QUIT: ends the game. */
 enum {
-    A_LIVE, A_VSYNC, A_WINDOW, A_SIZE, A_SCALE, A_RESTART,
+    A_LIVE, A_CUT, A_VSYNC, A_WINDOW, A_SIZE, A_SCALE, A_RESTART,
     A_PROMPTS, A_MENU_SWAP, A_LAYOUT, A_PAGE_KB, A_PAGE_PAD, A_QUIT,
     A_MCAM, A_MSENS, A_MINV, A_KB_BIND, A_KB_RESET,
     A_PAD_BIND, A_PAD_RESET
@@ -81,8 +82,13 @@ static const Row k_rows[] = {
      {"windowed", "borderless", "fullscreen"}, {"Windowed", "Borderless", "Fullscreen"}, 0, 0},
     {"size", "Window size", "The window's size in windowed mode. The game is drawn at the internal resolution and shown at this size.", "WT_WINDOW", NULL, A_SIZE, 0,
      {"1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"}, {"1280 \xC3\x97 720", "1600 \xC3\x97 900", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"}, 0, 0},
-    {"vsync", "Vertical sync", "Auto: locked to a 60 / 120 / 240 Hz display, else the program's own 60 Hz clock. Off: no waiting, tearing allowed. On: the swapchain's FIFO.", "WT_VK_PRESENT", "auto", A_VSYNC, 0,
+    {"vsync", "Vertical sync", "Auto: locked to a multiple of the target rate, else the program's own clock. Off: no waiting, tearing allowed. On: the swapchain's FIFO.", "WT_VK_PRESENT", "auto", A_VSYNC, 0,
      {"auto", "display", "clock", "off", "on", "mailbox"}, {"Auto", "Display", "Clock", "Off", "On", "Mailbox"}, 0, 0},
+    {"frame_rate", "Frame rate", "Target frame rate (60 to 960 fps; any integer can be set in graphics.ini). Applies at the next start.", "WT_FRAME_RATE", "60", A_RESTART, 0,
+     {"60", "90", "120", "144", "165", "180", "240", "360", "480", "720", "960"},
+     {"60 fps", "90 fps", "120 fps", "144 fps", "165 fps", "180 fps", "240 fps", "360 fps", "480 fps", "720 fps", "960 fps"}, 0, 0},
+    {"cutscene_fps", "Cutscene frame rate", "30 fps as on the console, or 60 fps when frame rate is 60. Above 60 fps cutscenes match the target frame rate.", "WT_CUTSCENE_FPS", "30", A_CUT, 0,
+     {"30", "60"}, {"30 fps", "60 fps"}, 0, 0},
     {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "WT_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
      {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
@@ -255,6 +261,8 @@ static void menu_init(void) {                              /* the first opening:
         int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_MENU_SWAP || r->apply == A_LAYOUT ||
                    r->apply == A_MCAM || r->apply == A_MSENS || r->apply == A_MINV || gfx_ini_get(r->key, v, sizeof v);
         if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* WT_WINDOW included */
+        else if (!strcmp(r->key, "frame_rate")) snprintf(v, sizeof v, "%d", o->frame_rate);      /* WT_FRAME_RATE and 60..960 clamp included */
+        else if (r->apply == A_CUT) snprintf(v, sizeof v, "%d", o->cutscene_fps == 60 ? 60 : 30);
         else if (r->apply == A_PROMPTS) snprintf(v, sizeof v, "%s", nnpad_prompts_setting());
         else if (r->apply == A_MENU_SWAP) snprintf(v, sizeof v, "%s", nnpad_menu_swap_setting());
         else if (r->apply == A_LAYOUT) snprintf(v, sizeof v, "%s", nnpad_layout_setting());
@@ -263,7 +271,10 @@ static void menu_init(void) {                              /* the first opening:
         else if (r->apply == A_MSENS) nnpad_mouse_sens_setting(v, sizeof v);
         else if (!have) snprintf(v, sizeof v, "%s", r->dflt ? r->dflt : "");
         g_shown[i] = !r->optional || have;
-        if ((g_cur[i] = find_val(i, v)) < 0) snprintf(g_raw[i], sizeof g_raw[i], "%s", v);
+        if ((g_cur[i] = find_val(i, v)) < 0) {
+            if (!strcmp(r->key, "frame_rate")) snprintf(g_raw[i], sizeof g_raw[i], "%s fps", v);
+            else snprintf(g_raw[i], sizeof g_raw[i], "%s", v);
+        }
         g_start[i] = g_cur[i];
         g_lock_why[i] = g_env_set[i] ? 1 : o->profile == 1 && (!strcmp(r->key, "vsync") || !strcmp(r->key, "resolution_scale")) ? 2 : 0;
     }
@@ -1096,6 +1107,7 @@ static void set_value(int i, int k) {                    /* value k of row i: wr
     if (!ok) return;
     g_cur[i] = k;
     switch (r->apply) {
+    case A_CUT: game_cutscene_fps = atoi(r->val[k]) == 60 ? 60 : 30; break;
     case A_VSYNC: display_vsync_apply(); add_work(2); break;
     case A_WINDOW: case A_SIZE: if (!display_window_apply()) g_nowin = 1; break;
     case A_SCALE: if (!g_open) add_work(4); break;         /* (the panel: when it closes) */

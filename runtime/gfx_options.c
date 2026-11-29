@@ -124,12 +124,11 @@ static const char *const k_default_ini =
 ";   'frame-time:' line in the log. (Bars drawn into the picture are not implemented yet.)\r\n"
 "frame_time_overlay = off\r\n"
 "\r\n"
-"; frame_rate = 60      (60 .. 120; EXPERIMENTAL above 60)\r\n"
-";   60: the game as made. 61 .. 120: the game's frame clock measures real time (its 1.0 floor lowered,\r\n"
-";   games/standin/runtime/game_shim_eh.c h_frame_clock) and the runtime paces the game at this value; the title, menus and cutscenes\r\n"
-";   run at it too (as cutscene_fps = 60). The game's timers that count frames are converted one by one\r\n"
-";   (games/standin/lifter/fps_counters.txt; Witch Time's docs/STATUS.md, \"Frame rates above 60\"): some effects, input windows and countdowns\r\n"
-";   may still run faster than at 60.\r\n"
+"; frame_rate = 60      (60 .. 960; any integer in this range)\r\n"
+";   60: 60 fps. 61 .. 960: the game's frame clock measures real time (its 1.0 floor lowered,\r\n"
+";   games/storybook/runtime/game_shim_eh.c h_frame_clock) and the runtime paces the game at this value; cutscenes\r\n"
+";   run at it too (as cutscene_fps = 60). Frame-locked counters are scaled to real time\r\n"
+";   (games/storybook/lifter/fps_counters.txt). Any integer from 60 to 960 can be written here directly.\r\n"
 "frame_rate = 60\r\n"
 "\r\n"
 "; cutscene_fps = 30 | 60\r\n"
@@ -270,7 +269,7 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
         else if (!_stricmp(key, "upscaler")) o->upscaler = upscaler_of(val);      /* [witchtime] issue 118 */
         else if (!_stricmp(key, "aspect")) o->aspect_stretch = !_stricmp(val, "stretch");      /* [Recomps#1] */
         else if (!_stricmp(key, "shader_prepare")) o->shader_prepare = !_stricmp(val, "background") ? 1 : !_stricmp(val, "off") ? 2 : 0;
-        else if (!_stricmp(key, "frame_rate")) { int v = atoi(val); o->frame_rate = v < 60 ? 60 : v > 120 ? 120 : v; }      /* [Recomps#1] */
+        else if (!_stricmp(key, "frame_rate")) { int v = atoi(val); o->frame_rate = v < 60 ? 60 : v > 960 ? 960 : v; }      /* [Recomps#1] arbitrary 60 .. 960 fps */
         else if (!_stricmp(key, "hdr")) o->hdr = !_stricmp(val, "off") ? 1 : !_stricmp(val, "on") ? 2 : 0;      /* [Recomps#1] finding 147 */
         else if (!_stricmp(key, "hdr_format")) o->hdr_scrgb = !_stricmp(val, "scrgb");
         else if (!_stricmp(key, "hdr_paper_white")) { float v = (float)atof(val); o->hdr_paper_white = v >= 80.0f && v <= 1000.0f ? v : 0.0f; }      /* auto, or a value out of range */
@@ -284,6 +283,10 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     }
     if (f) fclose(f);
     if (!o->frame_rate) o->frame_rate = 60;
+    {   /* WT_FRAME_RATE wins over graphics.ini (60 .. 960) */
+        const char *e = getenv("WT_FRAME_RATE");
+        if (e && e[0]) { int v = atoi(e); o->frame_rate = v < 60 ? 60 : v > 960 ? 960 : v; }
+    }
     if (getenv("WT_UPSCALER")) o->upscaler = upscaler_of(getenv("WT_UPSCALER"));      /* [witchtime] issue 118 */
     {   /* [witchtime] the mip bias: -1, or WT_TEXTURE_LOD_BIAS (-3 .. 3) */
         const char *e = getenv("WT_TEXTURE_LOD_BIAS");
@@ -310,17 +313,20 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     if (o->aspect_ratio > 0.0f && !getenv("RECOMPS_ASPECT")) { char n[32]; snprintf(n, sizeof n, "%.6f", o->aspect_ratio); _putenv_s("RECOMPS_ASPECT", n); }
     if (o->hud_centre && !getenv("RECOMPS_HUD_CENTRE")) _putenv_s("RECOMPS_HUD_CENTRE", "1");
     if (getenv("RECOMPS_ASPECT")) printf("graphics options: aspect_ratio %s (the game's screen width / height; experimental, Witch Time's docs/STATUS.md \"Aspect ratios\")\n", getenv("RECOMPS_ASPECT"));
-    /* [Recomps#1] frame_rate above 60: switch on the game library's uncapped clock (game_shim_eh.c h_frame_clock), which reads
-     * RECOMPS_UNCAP with getenv the first time the game's clock runs (after this, at the first frame).
-     * The UCRT environment is one per process, so game.dll sees what is set here. Set variables (test runs) win. */
-    if (o->frame_rate > 60 && !getenv("RECOMPS_UNCAP")) {
+    /* [Recomps#1] frame_rate (60 .. 960): hand target rate to game_shim_eh.c (RECOMPS_TARGET_FPS) and above 60 switch on
+     * the game library's uncapped real-time clock (RECOMPS_UNCAP=1). Set variables (test runs) win. */
+    {
         char n[16]; snprintf(n, sizeof n, "%d", o->frame_rate);
-        const char *pe = getenv("WT_PACE_120");      /* [Recomps#1] long frames at 120: the runtime paces (gfx_pace_rate below), not the lifted limiter */
-        int paced = !(pe && !atoi(pe));
-        _putenv_s("RECOMPS_UNCAP", "1");
-        if (!getenv("RECOMPS_UNCAP_FPS")) _putenv_s("RECOMPS_UNCAP_FPS", paced ? "0" : n);
-        printf("graphics options: frame_rate=%d: the game's clock measures real time, %s %d fps (experimental; Witch Time's docs/STATUS.md, \"Frame rates above 60\")\n", o->frame_rate,
-               paced ? "the game released and its pictures presented on a steady tick of" : "NOT capped (WT_PACE_120=0; B3 has no lifted limiter), not paced at", o->frame_rate);
+        if (!getenv("RECOMPS_TARGET_FPS")) _putenv_s("RECOMPS_TARGET_FPS", n);
+        if (o->frame_rate > 60 && !getenv("RECOMPS_UNCAP")) {
+            const char *pe = getenv("WT_PACE_120");      /* [Recomps#1] runtime paces at frame_rate (gfx_pace_rate below) */
+            int paced = !(pe && !atoi(pe));
+            _putenv_s("RECOMPS_UNCAP", "1");
+            if (!getenv("RECOMPS_UNCAP_FPS")) _putenv_s("RECOMPS_UNCAP_FPS", paced ? "0" : n);
+            printf("graphics options: frame_rate=%d (%s): the game's clock measures real time, %s %d fps\n", o->frame_rate,
+                   getenv("WT_FRAME_RATE") && getenv("WT_FRAME_RATE")[0] ? "WT_FRAME_RATE" : "graphics.ini",
+                   paced ? "paced on a steady tick of" : "uncapped (WT_PACE_120=0), not paced at", o->frame_rate);
+        }
     }
     if (o->profile == 1) {       /* the low-end profile wins over the three keys it sets, wherever they stand in the file (values: O1_options.md, session 9) */
         o->scale = GFX_LOW_SCALE; o->aniso = 0; o->texture_lod_bias = 0.0f; o->present = 0;

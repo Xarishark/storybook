@@ -490,11 +490,13 @@ pub fn lift_main(im: &Image, outdir: &Path, log: &mut dyn FnMut(String)) -> Resu
     for a in &all_funcs {
         f += &format!("void f_{}(Ctx *c);\n", hx(*a));
     }
-    let mut ov: Vec<&str> = HOST_OVERRIDES.iter().map(|o| o.1).collect();
-    ov.sort_unstable();
-    ov.dedup();
-    for n in ov {
-        f += &format!("void h_{}(Ctx *c);\n", n);
+    if im.game {
+        let mut ov: Vec<&str> = HOST_OVERRIDES.iter().map(|o| o.1).collect();
+        ov.sort_unstable();
+        ov.dedup();
+        for n in ov {
+            f += &format!("void h_{}(Ctx *c);\n", n);
+        }
     }
     let mut us: Vec<i64> = first
         .values()

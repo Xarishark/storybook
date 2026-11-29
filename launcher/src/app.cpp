@@ -72,8 +72,13 @@ const std::vector<SettingDef>& setting_defs()
 		{"window", "Display mode", "Windowed, or the monitor the window is on", {{"windowed", "Windowed"}, {"borderless", "Borderless"}, {"fullscreen", "Fullscreen"}}, 0},
 		{"size", "Window size", "The window in windowed mode",     // the file's width and height (read_setting)
 			{{"1280x720", "1280 × 720"}, {"1600x900", "1600 × 900"}, {"1920x1080", "1920 × 1080"}, {"2560x1440", "2560 × 1440"}, {"3840x2160", "3840 × 2160"}}, 0},
-		{"vsync", "Vertical sync", "Auto locks to a 60 / 120 / 240 Hz display",
+		{"vsync", "Vertical sync", "Auto locks to a multiple of the target rate",
 			{{"auto", "Auto"}, {"display", "Display"}, {"clock", "Clock"}, {"off", "Off"}, {"on", "On"}, {"mailbox", "Mailbox"}}, 0},
+		{"frame_rate", "Frame rate", "60 to 960 fps (any integer in graphics.ini); next start",
+			{{"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"144", "144 fps"}, {"165", "165 fps"}, {"180", "180 fps"},
+			 {"240", "240 fps"}, {"360", "360 fps"}, {"480", "480 fps"}, {"720", "720 fps"}, {"960", "960 fps"}}, 0},
+		{"cutscene_fps", "Cutscene frame rate", "30 or 60 fps when frame rate is 60; matches target above 60",
+			{{"30", "30 fps"}, {"60", "60 fps"}}, 0},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
 		{"sounds", "Launcher sounds", "Soft ticks as you move through these screens", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
 		{"resolution_scale", "Internal resolution", "What the game renders at, times its own size",
@@ -1115,8 +1120,16 @@ void App::refresh_settings(int bumped)
 			continue;
 		std::string v = read_setting(paths.config, d);
 		int i = option_index(d, v);
+		std::string shown = i >= 0 ? d.options[size_t(i)].second : v;
+		if (i < 0 && !std::strcmp(d.key, "frame_rate"))
+		{
+			char* e = nullptr;
+			long fps = std::strtol(v.c_str(), &e, 10);
+			if (e != v.c_str() && !*e)
+				shown = std::to_string(std::clamp(int(fps), 60, 960)) + " fps";
+		}
 		const int b = n < 64 ? bump_count[n] : 0;   // the value nudges the way it went; two names a direction, so a second change the same way starts it again
-		settings.push_back({d.name, d.note, i >= 0 ? d.options[size_t(i)].second : v, int(n),
+		settings.push_back({d.name, d.note, shown, int(n),
 			b == 0 ? Rml::String("none") : Rml::String("0.25s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b")});
 	}
 	// the staircase (rows 500 dp wide from 620 dp) ends 20 dp inside the 1280 dp stage, however many rows a section has.

@@ -14,7 +14,7 @@ pub const NAME: &str = "storybook";
 pub const RUNTIME_SOURCES: &[&str] = &[];
 
 /// data the game library exports to the runtime besides the tables every game has (../runtime/game_shim_eh.c)
-pub const EXPORTS: &[&str] = &["game_fsr_w", "game_fsr_h", "game_fsr_phases", "game_mv_pairs"];
+pub const EXPORTS: &[&str] = &["game_fsr_w", "game_fsr_h", "game_fsr_phases", "game_mv_pairs", "game_cutscene_fps"];
 
 // ---- the one version this port handles
 pub const DISPLAY_NAME: &str = "Bayonetta Origins: Cereza and the Lost Demon";
@@ -90,7 +90,14 @@ pub fn is_game(img: &[u8]) -> bool {
 }
 
 /// game functions whose direct calls (BL) go to a host function instead: (address, name) calls h_<name>(Ctx *c)
-pub const HOST_OVERRIDES: &[(i64, &str)] = &[];
+/// - 0x710146f1b4: main loop per-frame clock (clock x0 = 0x7101db5750, step s0, measured w1); switches the engine from
+///   stock 30 fps (bit 23 of state_flags at 0x7101db5260 / mailbox 0x7104b27ed8) to 60..960 fps real-time pacing
+/// - 0x71015835e0: nn::os::SignalLightEvent PLT stub (host_import 175); at return address 0x7100ff9ee0 in the main loop,
+///   overrides cutscene present-interval request (0x71050ce170) and runs one alternating logic pass per frame above 30 fps
+pub const HOST_OVERRIDES: &[(i64, &str)] = &[
+    (0x710146f1b4, "frame_clock"),
+    (0x71015835e0, "main_pass"),
+];
 
 /// instruction patches of main, checked against the words the binary has (im.patches), and its frame counters
 pub fn patches(im: &mut Image) -> Result<(), String> {

@@ -1,2 +1,12 @@
 # Frame counters that move by the game time due above 60 fps (tools/wtbuild/src/lifter/fps.rs patch_op):
 # <store address, hex> <what it counts>. A game that lists any defines fps_ci / fps_cf / fps_fs in runtime/game_shim_eh.c.
+#
+# Time-node hit-stop tick (f_710146f2d0, same engine subsystem as B3 0x7100c1f798):
+710146f458 int countdown -1 a frame: a time node's hit-stop start delay  [x14 + 56]
+710146f4e0 int countdown -1 a frame: a time node's hit-stop freeze frames  [x14 + 52]
+# Controller auto-repeat and rumble blend update (f_7101530808, called once per logic pass):
+7101530be4 int up-counter +1 a frame: menu button/stick hold auto-repeat counter (10 / 3)  [x19 + 48]
+7101530c70 int countdown -1 a frame: rumble blend slot 0 steps left  [x19 + 72]
+7101530d0c int countdown -1 a frame: rumble blend slot 1 steps left  [x19 + 96]
+7101530d88 int countdown -1 a frame: rumble blend slot 2 steps left  [x19 + 120]
+7101530e04 int countdown -1 a frame: rumble blend slot 3 steps left  [x19 + 144]
