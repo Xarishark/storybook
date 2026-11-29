@@ -339,6 +339,8 @@ static int b3_main(int argc, char **argv) {
     { void program_switch_take(void); program_switch_take(); }   /* [storybook] a launch parameter left by the other program (issue 115) */
     register_sdk2_imports();                 /* SDK families (lifted sdk.elf code + offline service answers): fills only; after the C runtime because its self-test needs every handler */
     { void audit_startup(void); audit_startup(); }   /* hostrt.c: fake audit / SB_STRICT (plan\FAKE_AUDIT.md) */
+    /* `<main.elf> --pkz-dump <folder | -> [filter...]`: the RomFS archives through the game's own Kraken decoder, no window (the game's pkz_dump.c) */
+    if (argc > 3 && !strcmp(argv[2], "--pkz-dump")) { int pkz_dump(const char *, char **, int, int); return pkz_dump(argv[3], argv + 4, argc - 4, 0); }
     display_init();
     int seconds = argc > 2 ? atoi(argv[2]) : 0;      /* no number = no time limit (a player's launch); tests pass theirs */
 #ifdef __APPLE__
