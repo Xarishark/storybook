@@ -7,7 +7,7 @@ name: sbbuild
 on:
   pull_request:
     paths: ['tools/sbbuild/**', 'lifter/**', 'games/**', 'runtime/gen_static/**', 'runtime/freestanding/**',
-            'runtime/*.h', 'runtime/mx_translate.c', 'runtime/tex_decode.c', 'runtime/tex_pack.c', 'tests/bc7_encode_test.c', 'tests/tex_pack_test.c', 'tests/plat_hash_test.c', 'tests/mx_loop_guard_test.c', 'tests/mx_quad_test.c', 'tests/mx_prev_test.c', 'tests/mv_match_test.c', 'tools/lifter-check/**', '.gitattributes', '.github/workflows/sbbuild.yml']
+            'runtime/*.h', 'runtime/mx_translate.c', 'runtime/tex_decode.c', 'runtime/tex_pack.c', 'tests/bc7_encode_test.c', 'tests/tex_pack_test.c', 'tests/tex_layout_test.c', 'tests/plat_hash_test.c', 'tests/mx_loop_guard_test.c', 'tests/mx_quad_test.c', 'tests/mx_prev_test.c', 'tests/mv_match_test.c', 'tools/lifter-check/**', '.gitattributes', '.github/workflows/sbbuild.yml']
   workflow_dispatch:
 
 jobs:
@@ -46,6 +46,11 @@ jobs:
           (cd "$RUNNER_TEMP" && ./tex_pack_test)
           clang -O2 -I runtime tests/bc7_encode_test.c runtime/tex_decode.c -lm -o "$RUNNER_TEMP/bc7_encode_test"
           "$RUNNER_TEMP/bc7_encode_test"
+
+      - name: A packaged texture layout's 32-GOB block height (runtime/tex_decode.c, the dream's fog mask)
+        run: |
+          clang -O2 -Wall -I runtime tests/tex_layout_test.c runtime/tex_decode.c -lm -o "$RUNNER_TEMP/tex_layout_test"
+          "$RUNNER_TEMP/tex_layout_test"
 
       - name: The shader translator's loop guard (runtime/mx_translate.c, issue 26)
         run: |
