@@ -24,19 +24,27 @@
 
 typedef uint8_t Str;                                     /* pointer to a guest std::string */
 
-/* String buffers must come from the game's own allocator: most std::string code is inlined in
- * the game and allocates/frees through its own aligned_alloc(align, size) / free(ptr) directly,
- * so a buffer created here can be freed there and vice versa. The stored capacity is the
- * allocation size (libc++ keeps "size | 1"), rounded up to 16 as the inlined code does. */
+/* String buffers must come from the game's own C++ allocator: most std::string code is inlined in
+ * the game and allocates/frees through its own operator new / operator delete directly (which on
+ * Storybook/B3 uses a custom heap distinct from aligned_alloc/free's StandardAllocator), so a
+ * buffer created here can be freed there and vice versa. Falls back to aligned_alloc/free if a
+ * game does not export _Znwm/_ZdlPv. The stored capacity is the allocation size (libc++ keeps
+ * "size | 1"), rounded up to 16 as the inlined code does. */
 #include "image_layout.h"          /* [Recomps#1] our main's exported aligned_alloc(align, size) / free(ptr) */
 #define GAME_MEMALIGN (GUEST_BASE + GAME_ALIGNED_ALLOC_OFF)
 #define GAME_FREE (GUEST_BASE + GAME_FREE_OFF)
+static uint64_t g_op_new, g_op_del;
+static uint64_t main_export(const char *name) {
+    for (int i = 0; i < dyn_sym_count; i++)
+        if (dyn_syms[i].defined && strcmp(dyn_syms[i].name, name) == 0) return GUEST_BASE + dyn_syms[i].value;
+    return 0;
+}
 static _Thread_local Ctx *t_ctx;                     /* context of the string op in progress */
 static char *sbuf_alloc(size_t alloc) {
     Ctx *c = t_ctx;
     uint64_t save[4] = {c->x[0], c->x[1], c->x[2], c->x[30]};
-    c->x[0] = 16; c->x[1] = alloc;
-    call_guest(c, GAME_MEMALIGN);
+    if (g_op_new) { c->x[0] = alloc; call_guest(c, g_op_new); }
+    else { c->x[0] = 16; c->x[1] = alloc; call_guest(c, GAME_MEMALIGN); }
     char *p = (char *)(uintptr_t)c->x[0];
     c->x[0] = save[0]; c->x[1] = save[1]; c->x[2] = save[2]; c->x[30] = save[3];
     if (!p) guest_trap("game allocator returned null for a string buffer", alloc);
@@ -44,10 +52,11 @@ static char *sbuf_alloc(size_t alloc) {
 }
 static void sbuf_free(char *p, const char *where) {
     (void)where;
+    if (!p) return;
     Ctx *c = t_ctx;
     uint64_t save[4] = {c->x[0], c->x[1], c->x[2], c->x[30]};
     c->x[0] = (uint64_t)(uintptr_t)p;
-    call_guest(c, GAME_FREE);
+    call_guest(c, g_op_del ? g_op_del : GAME_FREE);
     c->x[0] = save[0]; c->x[1] = save[1]; c->x[2] = save[2]; c->x[30] = save[3];
 }
 
@@ -166,5 +175,7 @@ static const ImportDef cxx_imports[] = {
 };
 
 void register_cxx_imports(void) {
+    g_op_new = main_export("_Znwm");
+    g_op_del = main_export("_ZdlPv");
     register_imports(cxx_imports, (int)(sizeof cxx_imports / sizeof cxx_imports[0]));
 }

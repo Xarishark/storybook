@@ -22,6 +22,7 @@ static uint8_t *g_file;                   /* sdk.elf as read from disk */
 static size_t g_file_size;
 static uint64_t g_symtab, g_strtab, g_nsym;
 static ImportFn *g_host_fn;               /* per sdk_host_names entry */
+static uint64_t *g_host_guest;            /* per sdk_host_names entry: game export address when cut to main */
 
 int sdk_image_ready(void) { return g_ready; }
 
@@ -180,14 +181,16 @@ static uint64_t game_symbol(const char *name) {
 }
 
 void sdk_host_call(Ctx *c, int index) {
+    uint64_t g = g_host_guest[index];
+    if (g) { call_indirect(c, g); return; }
     ImportFn f = g_host_fn[index];
     if (!f) {
         const char *name = sdk_host_names[index];
         for (int i = 0; i < g_override_count && !f; i++) if (strcmp(g_override[i].name, name) == 0) f = g_override[i].fn;
         if (!f) f = import_lookup_any(name);
-        if (!f) {                                           /* malloc & co: functions the GAME defines and the SDK imports */
-            uint64_t g = game_symbol(name);
-            if (g) { call_indirect(c, g); return; }
+        if (!f) {                                           /* malloc, _Znwm, _ZdlPv & co: functions the GAME defines */
+            g = game_symbol(name);
+            if (g) { g_host_guest[index] = g; call_indirect(c, g); return; }
         }
         if (!f) {
             printf("\nsdklift: lifted SDK code (f_%llx) calls %s, which has no host handler.\n", (unsigned long long)c->fn, name);
@@ -267,6 +270,7 @@ int sdk_missing_host_callees(FILE *out) {
 
 void register_sdklift_imports(void) {
     g_host_fn = calloc((size_t)sdk_host_name_count + 1, sizeof *g_host_fn);
+    g_host_guest = calloc((size_t)sdk_host_name_count + 1, sizeof *g_host_guest);
     g_ready = load_image();
     if (!g_ready) return;
     {   /* close5 (c5b): the SDK's .eh_frame_hdr (through its MOD0 header at +8) is given to the exception runtime, so a
