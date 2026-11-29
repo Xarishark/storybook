@@ -1,9 +1,10 @@
-# Builds the launcher for Linux and Windows and publishes them as a release.
+# Builds the Storybook launcher for Linux (x86-64 and AArch64), Windows and macOS (Apple silicon) and publishes them as a
+# release.
 #
-#   git tag v0.1.0 && git push origin v0.1.0     -> builds, then makes the v0.1.0 release with both archives attached
+#   git tag v0.1.0 && git push origin v0.1.0     -> builds, then makes the v0.1.0 release with every archive attached
 #   Actions > Release > Run workflow, or a PR    -> builds only; the archives are kept as workflow artifacts
 #
-# The archive is this repository's source (scripts, runtime, lifter, launcher screens) with:
+# The archive is the part of this repository a player's PC reads (runtime, lifter tables, launcher screens; env TRIM) with:
 #   build/storybook-launcher, libSDL3.so.0   the launcher and the SDL3 it was built with
 #   build/sbbuild                    the build tool (tools/sbbuild: no Python needed to build the game)
 #   prebuilt/                        the runtime, built here (libstorybook.so, storybook-game, libstorybook_glslang.so with a
@@ -12,6 +13,7 @@
 #   deps/llvm/                       clang + lld (LLVM_VERSION, trimmed from LLVM's own release), which sbbuild uses:
 #                                    the game's code compiles without system headers (runtime/freestanding)
 #   licenses/                        the licences of the libraries and tools above
+#   AppRun, storybook-launcher.desktop/.png  the folder as an AppDir: the same folder is also the release's AppImage (Linux)
 # Nothing derived from the game is in it: the player builds that from their own dump.
 #
 # Windows (job windows, cross-built on Ubuntu with llvm-mingw; job windows-test then runs it on Windows): a .zip with
@@ -39,6 +41,12 @@ permissions:
   contents: write
 
 env:
+  # what a player's folder does not need (the source is the release's "Source code" archive). runtime/ stays
+  # whole: the prebuilt runtime is used only while its sources hash as built (sbbuild link.rs), and a Mac builds from them.
+  # Removed here and not by export-ignore, which would take them out of GitHub's source archives too.
+  TRIM: >-
+    .github .claude .mcp.json .gitattributes .gitignore docs scripts tests tools
+    launcher/src launcher/CMakeLists.txt launcher/macos launcher/win32 launcher/linux launcher/README.md lifter/README.md
   SDL_TAG: release-3.4.18
   FFMPEG_TAG: n7.1.5
   GLSLANG_TAG: 16.6.0
@@ -46,11 +54,20 @@ env:
   LLVM_MINGW_TAG: '20260922'
   VULKAN_HEADERS_TAG: vulkan-sdk-1.4.341.0
   FREETYPE_TAG: VER-2-13-3
+  APPIMAGETOOL_TAG: '1.9.1'
+  APPIMAGE_RUNTIME_TAG: '20251108'
 
 jobs:
   linux:
-    # the oldest supported runner, so the binaries run on older glibc too
-    runs-on: ubuntu-22.04
+    # one archive per processor (AArch64, never run on a device), each built on its own kind of runner: the oldest
+    # supported one, so the binaries run on older glibc too
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, llvm: X64 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, llvm: ARM64 }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +76,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "name=Recomp-$v-linux-x86_64" >> "$GITHUB_OUTPUT"
+          echo "name=Recomp-$v-linux-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
 
       - name: Packages
         run: |
@@ -77,16 +94,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: deps/llvm
-          key: llvm-${{ env.LLVM_VERSION }}-trim1
+          key: llvm-${{ env.LLVM_VERSION }}-${{ matrix.arch }}-trim1
       - name: LLVM
         if: steps.llvm.outputs.cache-hit != 'true'
         run: |
-          v="$LLVM_VERSION"; major="${v%%.*}"
+          v="$LLVM_VERSION"; major="${v%%.*}"; top="LLVM-$v-Linux-${{ matrix.llvm }}"
           mkdir -p deps/llvm
-          curl -sSfL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$v/LLVM-$v-Linux-X64.tar.xz" |
-            tar -xJ --strip-components=1 -C deps/llvm --wildcards "LLVM-$v-Linux-X64/bin/clang-$major" \
-              "LLVM-$v-Linux-X64/bin/lld" "LLVM-$v-Linux-X64/lib/clang/$major/include/*" \
-              "LLVM-$v-Linux-X64/lib/clang/$major/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a"
+          curl -sSfL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$v/$top.tar.xz" |
+            tar -xJ --strip-components=1 -C deps/llvm --wildcards "$top/bin/clang-$major" \
+              "$top/bin/lld" "$top/lib/clang/$major/include/*" \
+              "$top/lib/clang/$major/lib/${{ matrix.arch }}-unknown-linux-gnu/libclang_rt.builtins.a"
           strip deps/llvm/bin/clang-$major deps/llvm/bin/lld
           ln -s clang-$major deps/llvm/bin/clang
           ln -s clang-$major deps/llvm/bin/clang++
@@ -112,7 +129,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ffmpeg
-          key: ffmpeg-${{ env.FFMPEG_TAG }}-ubuntu-22.04-1
+          key: ffmpeg-${{ env.FFMPEG_TAG }}-${{ matrix.runner }}-1
       - name: FFmpeg
         if: steps.ffmpeg.outputs.cache-hit != 'true'
         run: |
@@ -133,7 +150,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/glslang
-          key: glslang-${{ env.GLSLANG_TAG }}-ubuntu-22.04-1
+          key: glslang-${{ env.GLSLANG_TAG }}-${{ matrix.runner }}-1
       - name: glslang
         if: steps.glslang.outputs.cache-hit != 'true'
         run: |
@@ -188,7 +205,7 @@ jobs:
           name="${{ steps.version.outputs.name }}"
           mkdir -p "dist/$name/build" "dist/$name/deps" "dist/$name/licenses"
           git archive HEAD | tar -x -C "dist/$name"
-          rm -rf "dist/$name/.github"
+          (cd "dist/$name" && rm -rf $TRIM)
           cp build/storybook-launcher "dist/$name/build/"
           cp tools/sbbuild/target/release/sbbuild "dist/$name/build/"
           cp -L "$RUNNER_TEMP/sdl3/lib/libSDL3.so.0" "dist/$name/build/"
@@ -200,9 +217,34 @@ jobs:
           cp "$RUNNER_TEMP/glslang/LICENSE.txt" "dist/$name/licenses/glslang.txt"
           cp deps/llvm/LICENSE.TXT "dist/$name/licenses/LLVM.txt"
           ln -s build/storybook-launcher "dist/$name/storybook-launcher"
+          # what makes the folder an AppDir too (the AppImage step), in the tarball as well, so both are the same folder
+          cp launcher/linux/AppRun launcher/linux/storybook-launcher.desktop "dist/$name/"
+          cp launcher/ui/img/icon.png "dist/$name/storybook-launcher.png"
           LD_LIBRARY_PATH= ldd "dist/$name/build/storybook-launcher" | tee /dev/stderr | grep -q "dist/$name/build/libSDL3.so.0"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          ls -la dist
+
+      # the same folder as one file, for players who keep one file: run as one file it copies itself into a Storybook
+      # folder beside it and starts from there, as Storybook builds the game into its own folder (launcher/linux/AppRun)
+      - name: AppImage
+        run: |
+          arch="${{ matrix.arch }}"
+          name="${{ steps.version.outputs.name }}"
+          app="Recomp-${{ steps.version.outputs.version }}-$arch.AppImage"   # no "linux" in it: every AppImage is (the AppImage catalog's rule)
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_TAG/appimagetool-$arch.AppImage"
+          curl -sSfL -o "$RUNNER_TEMP/runtime-$arch" "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_TAG/runtime-$arch"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/appimagetool" --no-appstream --comp zstd \
+            --runtime-file "$RUNNER_TEMP/runtime-$arch" "dist/$name" "dist/$app"
+          # unpacked elsewhere: the files, their modes and the links inside it are all there
+          (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/dist/$app" --appimage-extract >/dev/null)
+          x="$RUNNER_TEMP/squashfs-root"
+          diff <(cd "dist/$name" && find . ! -name .DirIcon | sort) <(cd "$x" && find . ! -name .DirIcon | sort)
+          test -x "$x/AppRun" && test -x "$x/build/storybook-launcher" && test -x "$x/build/sbbuild"
+          test -x "$x/deps/llvm/bin/clang" && "$x/deps/llvm/bin/clang" --version
+          LD_LIBRARY_PATH= ldd "$x/build/storybook-launcher" | grep -q "$x/build/libSDL3.so.0"
+          (cd dist && sha256sum "$app" > "$app.sha256")
           ls -la dist
 
       - uses: actions/upload-artifact@v4
@@ -210,6 +252,7 @@ jobs:
           name: ${{ steps.version.outputs.name }}
           path: |
             dist/*.tar.gz
+            dist/*.AppImage
             dist/*.sha256
 
       - name: Release
@@ -220,7 +263,7 @@ jobs:
           generate_release_notes: true
           files: |
             dist/*.tar.gz
-            dist/*.sha256
+            dist/*.AppImage
 
   windows:
     runs-on: ubuntu-24.04
@@ -404,7 +447,7 @@ jobs:
           p="dist/$name"
           mkdir -p "$p/build" "$p/deps" "$p/licenses"
           git archive HEAD | tar -x -C "$p"
-          rm -rf "$p/.github"
+          (cd "$p" && rm -rf $TRIM)
           cp storybook-launcher.exe "$p/"
           cp build/storybook-launcher.exe "$RUNNER_TEMP/sdl3/bin/SDL3.dll" "$p/build/"
           cp tools/sbbuild/target/x86_64-pc-windows-gnullvm/release/sbbuild.exe "$p/build/"
@@ -459,6 +502,7 @@ jobs:
           name="${{ steps.version.outputs.name }}"
           (cd dist && sha256sum -c "$name.zip.sha256" && unzip -q "$name.zip")
           p="$PWD/dist/$name"
+          mkdir -p "$p/tools/sbbuild" && cp -r tools/sbbuild/testdata "$p/tools/sbbuild/"  # the smoke test's stand-in modules, not shipped
           "$p/build/sbbuild.exe" smoke --repo "$p" --prebuilt "$p/prebuilt" --lib "$p/build/SDL3.dll"
 
       - name: Release
@@ -467,6 +511,73 @@ jobs:
         with:
           name: ${{ github.event.repository.name }} ${{ steps.version.outputs.version }}
           generate_release_notes: true
-          files: |
-            dist/*.zip
-            dist/*.sha256
+          files: dist/*.zip
+
+  # macOS (experimental, Apple silicon): the launcher, its bundle and the build tool, attached to the release as
+  # Recomp-<tag>-macos-arm64.tar.gz (the name the launcher on a Mac looks for). No prebuilt/ and no deps/llvm: the player's Mac builds the runtime
+  # too, with Apple's Command Line Tools against its own Homebrew libraries (README, "Build (macOS)"; Homebrew's FFmpeg is a
+  # GPL build with versioned names, so it is neither shipped nor linked against here for the player).
+  macos:
+    # the oldest Apple silicon runner, so the programs start on older macOS too
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "name=Recomp-$v-macos-arm64" >> "$GITHUB_OUTPUT"
+
+      - name: Packages
+        run: brew install ninja freetype sdl3 molten-vk vulkan-loader vulkan-headers glslang spirv-tools ffmpeg
+
+      - name: sbbuild
+        run: |
+          cargo build --release --locked --manifest-path tools/sbbuild/Cargo.toml
+          cargo test --release --locked --manifest-path tools/sbbuild/Cargo.toml
+
+      # build/storybook-launcher and build/Storybook.app (launcher/macos/make_app.sh)
+      - name: Launcher
+        run: |
+          cmake -S launcher -B build/launcher -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)" -DSB_VERSION="${{ steps.version.outputs.version }}"
+          cmake --build build/launcher
+          otool -L build/storybook-launcher
+          codesign --verify --verbose "build/Storybook.app"
+
+      # nothing is stripped: that would break the ad hoc signatures, without which Apple silicon starts no program
+      - name: Package
+        run: |
+          name="${{ steps.version.outputs.name }}"
+          mkdir -p "dist/$name/build" "dist/$name/licenses"
+          git archive HEAD | tar -x -C "dist/$name"
+          (cd "dist/$name" && rm -rf $TRIM)
+          cp build/storybook-launcher tools/sbbuild/target/release/sbbuild "dist/$name/build/"
+          cp -R "build/Storybook.app" "dist/$name/build/"
+          cp build/launcher/_deps/rmlui-src/LICENSE.txt "dist/$name/licenses/RmlUi.txt"
+          ln -s build/storybook-launcher "dist/$name/storybook-launcher"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          ls -la dist
+
+      # the archive as a player unpacks it: the runtime and game.dylib from stand-in modules, built there with Apple's
+      # clang against Homebrew's libraries, run until the image is mapped
+      - name: Smoke test of the link step
+        run: |
+          p="$PWD/dist/${{ steps.version.outputs.name }}"
+          mkdir -p "$p/tools/sbbuild" && cp -r tools/sbbuild/testdata "$p/tools/sbbuild/"  # the stand-in modules, not shipped (the archive is already made)
+          "$p/build/sbbuild" smoke --repo "$p"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: dist/*.tar.gz
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.event.repository.name }} ${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          files: dist/*.tar.gz
