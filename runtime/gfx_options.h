@@ -30,10 +30,10 @@ typedef struct {
                              * mip maps (nvn_vk_draw.c sampler_get); env SB_TEXTURE_LOD_BIAS wins */
     int model_lod_high;     /* [storybook] model_lod = game (0) | highest (1); game_shim_eh.c h_model_lod through SB_MODEL_LOD */
     int no_film_grain;      /* [storybook] film_grain = on (the game's own) | off; nvn_vk_m4.c stage_fx */
-    float aspect_ratio;     /* [storybook] aspect_ratio = 16:9 (0: the game's own) | auto (-1: the window's shape, gfx_aspect_window) | <w>:<h>: the shape of the game's screen, at the next start; handed on as
-                             * RECOMPS_ASPECT (game_shim_eh.c, r2_imports.c, nvn_vk_draw.c rs_xstretch), which wins when set */
-    int hud_centre;         /* [storybook] hud_area = screen (0: wider than 16:9 the HUD's corners go to the screen's edges) | 16:9 (1: kept in the middle);
-                             * handed on as RECOMPS_HUD_CENTRE=1 (game_shim_eh.c h_ui_element) */
+    float aspect_ratio;     /* [storybook] aspect_ratio = 16:9 (0: the game's own) | auto (-1: the monitor's shape, gfx_aspect_window) | <w>:<h>: the shape of the game's screen, at the next start; handed on as
+                             * RECOMPS_ASPECT (game_shim_eh.c, r2_imports.c, nvn_vk_draw.c rs_xstretch/rs_ystretch), which wins when set */
+    int hud_centre;         /* [storybook] hud_area = screen (0: at non-16:9 aspects the HUD's corners go to the screen's edges) | 16:9 (1: kept in the middle);
+                             * handed on as RECOMPS_HUD_CENTRE=1 */
     int upscaler;           /* [storybook] issue 118: upscaler = off (0) | fsr3 (1: FSR 3.1 as anti-aliasing, nvn_vk_fsr.c) | fsr3_quality (2) | fsr3_balanced (3)
                                | fsr3_performance (4) | fsr3_ultra_performance (5): FSR 3.1 upscaling to the internal resolution; env SB_UPSCALER wins */
     float hdr_peak;         /* [storybook] hdr_peak: the scene's brightest parts in nits with HDR on (80 .. 10000); 0 = auto (nvn_vk_draw.c hdr_var) */
@@ -41,7 +41,8 @@ typedef struct {
 const GfxOptions *gfx_options(void);      /* any thread; read once (the file is written with defaults when it does not exist) */
 int gfx_pace_rate(void);                  /* [Recomps#1] the rate display.c paces the game at: 60, or frame_rate above 60 (SB_PACE_120=0: 60 and the lifted limiter) */
 int gfx_ini_refresh(const char *path);                   /* [storybook] a new version's comments and keys in the player's file, values kept; 1 = rewritten */
-void gfx_aspect_window(int w, int h);     /* [storybook] aspect_ratio = auto: the window's client size, before the game starts (display.c) */
+void gfx_aspect_window(int w, int h);     /* [storybook] aspect_ratio = auto: the monitor's size, before the game starts (display.c) */
+void gfx_window_size(int mw, int mh, int *w, int *h);      /* [storybook] the windowed client size: the picture's shape, inside the screen's free area mw x mh */
 int gfx_ini_get(const char *key, char *out, size_t n);      /* [storybook] graphics.ini's value of a key as the reader sees it; 0 = not in the file */
 int gfx_option_set(const char *key, const char *val);     /* [storybook] rewrite the key in graphics.ini (comments and other keys kept), take over the live keys; 0 = not written */
 #endif

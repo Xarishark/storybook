@@ -109,14 +109,13 @@ static const char *const k_default_ini =
 ";   the window whatever its shape.\r\n"
 "aspect = keep\r\n"
 "\r\n"
-"; aspect_ratio = 16:9 | auto | <width>:<height>      (Vulkan; experimental; applies at the next start)\r\n"
-";   The shape of the game's own picture. 16:9: as made (\"Fixed\" in the game's Options). auto: the window's shape\r\n"
-";   at the start (borderless and fullscreen: the monitor's; \"Unlocked\"). Or a shape: 21:9, 32:9, 16:10, 9:10 ...\r\n"
-";   (or a number, 2.37). Wider than 16:9 shows more at the sides, narrower more above and below.\r\n"
+"; aspect_ratio = 16:9 | auto | <width>:<height>      (Vulkan; applies at the next start)\r\n"
+";   The shape of the game's own picture. 16:9: as made. auto: the monitor's shape in every window mode.\r\n"
+";   Or a shape: 16:10, 21:9, 32:9 ... (or a number, 2.37). Wider than 16:9 expands horizontally (Hor+), narrower expands vertically (Vert+).\r\n"
 "aspect_ratio = 16:9\r\n"
 "\r\n"
-"; hud_area = screen | 16:9      (with aspect_ratio wider than 16:9; at once)\r\n"
-";   screen: the HUD's corners (health, gauges, score) at the screen's edges. 16:9: kept in a 16:9 area in the middle.\r\n"
+"; hud_area = screen | 16:9      (with aspect_ratio other than 16:9; applies live)\r\n"
+";   screen: the HUD's corners anchor to the screen's edges. 16:9: kept in a centred 16:9 safe area.\r\n"
 "hud_area = screen\r\n"
 "\r\n"
 "; frame_time_overlay = off | on\r\n"
@@ -311,8 +310,8 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     /* [storybook] aspect_ratio: the game library and the renderer read RECOMPS_ASPECT; a set variable (test runs) wins */
     if (o->aspect_ratio != -1.0f && (!(o->aspect_ratio >= 0.25f && o->aspect_ratio <= 8.0f) || fabsf(o->aspect_ratio - 16.0f / 9.0f) < 0.001f)) o->aspect_ratio = 0.0f;
     if (o->aspect_ratio > 0.0f && !getenv("RECOMPS_ASPECT")) { char n[32]; snprintf(n, sizeof n, "%.6f", o->aspect_ratio); _putenv_s("RECOMPS_ASPECT", n); }
-    if (o->hud_centre && !getenv("RECOMPS_HUD_CENTRE")) _putenv_s("RECOMPS_HUD_CENTRE", "1");
-    if (getenv("RECOMPS_ASPECT")) printf("graphics options: aspect_ratio %s (the game's screen width / height; experimental, Storybook's docs/STATUS.md \"Aspect ratios\")\n", getenv("RECOMPS_ASPECT"));
+    { const char *e = getenv("RECOMPS_HUD_CENTRE"); if (e) o->hud_centre = atoi(e) != 0; else if (o->hud_centre) _putenv_s("RECOMPS_HUD_CENTRE", "1"); }
+    if (getenv("RECOMPS_ASPECT")) printf("graphics options: aspect_ratio %s (the game's screen width / height)\n", getenv("RECOMPS_ASPECT"));
     /* [Recomps#1] frame_rate (60 .. 960): hand target rate to game_shim_eh.c (RECOMPS_TARGET_FPS) and above 60 switch on
      * the game library's uncapped real-time clock (RECOMPS_UNCAP=1). Set variables (test runs) win. */
     {
@@ -409,14 +408,25 @@ static char *ini_read_all(const char *path, size_t *len) {
     fclose(f);
     return b;
 }
-/* [storybook] aspect_ratio = auto: the game's screen takes the window's shape (its client size in pixels; borderless and
- * fullscreen: the monitor's), told before the game starts (display.c, before g_ready). 16:9 within 1 % stays the game's own. */
+/* [storybook] aspect_ratio = auto: the game's screen takes the monitor's shape in every window mode, told before the
+ * game starts (display.c, before g_ready). 16:9 within 1 % stays the game's own. */
 void gfx_aspect_window(int w, int h) {
     if (gfx_options()->aspect_ratio != -1.0f || getenv("RECOMPS_ASPECT") || w <= 0 || h <= 0) return;
     float a = (float)w / (float)h;
-    if (a < 0.25f || a > 8.0f || fabsf(a / (16.0f / 9.0f) - 1.0f) < 0.01f) { printf("graphics options: aspect_ratio auto: the window is %dx%d, the game's 16:9\n", w, h); return; }
+    if (a < 0.25f || a > 8.0f || fabsf(a / (16.0f / 9.0f) - 1.0f) < 0.01f) { printf("graphics options: aspect_ratio auto: the screen is %dx%d, the game's 16:9\n", w, h); return; }
     char n[32]; snprintf(n, sizeof n, "%.6f", a); _putenv_s("RECOMPS_ASPECT", n);
-    printf("graphics options: aspect_ratio auto: the window is %dx%d, the game's screen %s (width / height)\n", w, h, n);
+    printf("graphics options: aspect_ratio auto: the screen is %dx%d, the game's screen %s (width / height)\n", w, h, n);
+}
+/* The windowed game's client size, in the desktop's units: graphics.ini's height and, with an aspect_ratio set
+ * (after gfx_aspect_window), the width of that shape so a 16:9 window doesn't letterbox or pillarbox a non-16:9 picture.
+ * Made smaller, shape kept, to fit the screen's free area mw x mh (0: not known). */
+void gfx_window_size(int mw, int mh, int *w, int *h) {
+    const GfxOptions *o = gfx_options();
+    const char *e = getenv("RECOMPS_ASPECT");
+    double a = e ? atof(e) : 0.0, cw = a >= 0.25 && a <= 8.0 ? o->height * a : o->width, ch = o->height, k = 1.0;
+    if (mw > 0 && cw * k > mw) k = mw / cw;
+    if (mh > 0 && ch * k > mh) k = mh / ch;
+    *w = (int)(cw * k + 0.5); *h = (int)(ch * k + 0.5);
 }
 int gfx_ini_get(const char *key, char *out, size_t on) {
     size_t len, vs, ve;
@@ -499,6 +509,7 @@ int gfx_option_set(const char *key, const char *val) {
     if (fclose(f) || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(tmp); printf("graphics options: %s = %s NOT written to %s\n", key, val, path); return 0; }
     if (!_stricmp(key, "model_lod")) _putenv_s("SB_MODEL_LOD", val);
     if (!_stricmp(key, "cutscene_fps")) _putenv_s("SB_CUTSCENE_FPS", val);      /* the reader takes the variable it set itself at start */
+    if (!_stricmp(key, "hud_area")) _putenv_s("RECOMPS_HUD_CENTRE", !_stricmp(val, "16:9") ? "1" : "0");
     GfxOptions t;
     opt_load(NULL, &t, NULL);
     /* the keys that apply while the game runs (each is acted on by pcmenu.c); a key added later that applies live: one line here */

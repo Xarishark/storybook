@@ -402,11 +402,16 @@ static DWORD WINAPI window_thread(LPVOID arg) {
     int cw = go->width, ch = go->height, px = CW_USEDEFAULT, py = CW_USEDEFAULT;
     POINT origin = {0, 0};
     UINT dpi = dpi_of(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), 1);
+    MONITORINFO mi;
+    memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
+    int have = GetMonitorInfoA(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &mi) != 0;
+    if (have) gfx_aspect_window(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);      /* [storybook] aspect_ratio = auto: the monitor's shape */
     if (go->window_mode) {
-        MONITORINFO mi;
-        memset(&mi, 0, sizeof mi); mi.cbSize = sizeof mi;
-        if (GetMonitorInfoA(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), &mi)) { cw = mi.rcMonitor.right - mi.rcMonitor.left; ch = mi.rcMonitor.bottom - mi.rcMonitor.top; px = mi.rcMonitor.left; py = mi.rcMonitor.top; }
-    } else { cw = MulDiv(cw, (int)dpi, 96); ch = MulDiv(ch, (int)dpi, 96); }      /* finding 131: the size it had when Windows scaled it */
+        if (have) { cw = mi.rcMonitor.right - mi.rcMonitor.left; ch = mi.rcMonitor.bottom - mi.rcMonitor.top; px = mi.rcMonitor.left; py = mi.rcMonitor.top; }
+    } else {
+        gfx_window_size(have ? MulDiv(mi.rcWork.right - mi.rcWork.left, 96, (int)dpi) : 0, have ? MulDiv(mi.rcWork.bottom - mi.rcWork.top, 96, (int)dpi) : 0, &cw, &ch);
+        cw = MulDiv(cw, (int)dpi, 96); ch = MulDiv(ch, (int)dpi, 96);      /* finding 131: the size it had when Windows scaled it */
+    }
     RECT r = {0, 0, cw, ch};
     adjust_rect(&r, style, dpi_of(MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), 0));      /* the frame at the monitor's real scaling */
     printf("display: window %s, client %dx%d (graphics.ini; the screen's scaling %u %%%s)\n", go->window_mode == 2 ? "fullscreen (borderless, topmost)" : go->window_mode ? "borderless" : "windowed", cw, ch,
@@ -434,7 +439,6 @@ static DWORD WINAPI window_thread(LPVOID arg) {
         RegisterRawInputDevices(&rid, 1, sizeof rid);
         atexit(mouse_release);
     }
-    gfx_aspect_window(cw, ch);                       /* [storybook] aspect_ratio = auto: the client size (borderless / fullscreen: the monitor) */
     InterlockedExchange(&g_ready, 1);
     MSG msg;
     while (GetMessageA(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageA(&msg); }
@@ -452,10 +456,23 @@ void display_quit(void) { if (g_hwnd) PostMessageA(g_hwnd, WM_CLOSE, 0, 0); }   
 #include "nnpad.h"
 static int g_kbm_test;                       /* SB_KBM_SCRIPT set: the window counts as focused (a hidden test window never gets the focus) */
 static int has_focus(SDL_Window *w) { return g_kbm_test || (SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS); }
+static volatile LONG g_client_w, g_client_h;         /* window_thread updates on create/apply/resize; GetClientRect reads from any thread */
+static void client_size_update(SDL_Window *w) {
+    int pw = 0, ph = 0;
+    if (w && SDL_GetWindowSizeInPixels(w, &pw, &ph) && pw > 0 && ph > 0) {
+        InterlockedExchange(&g_client_w, (LONG)pw);
+        InterlockedExchange(&g_client_h, (LONG)ph);
+    }
+}
 BOOL GetClientRect(HWND h, RECT *r) {
-    int w = 0, hh = 0;
     memset(r, 0, sizeof *r);
-    if (!h || !SDL_GetWindowSizeInPixels((SDL_Window *)h, &w, &hh)) return FALSE;   /* pixels: what the swapchain needs */
+    if (!h) return FALSE;
+    if (h == g_hwnd) {
+        LONG w = g_client_w, hh = g_client_h;
+        if (w > 0 && hh > 0) { r->right = w; r->bottom = hh; return TRUE; }
+    }
+    int w = 0, hh = 0;
+    if (!SDL_GetWindowSizeInPixels((SDL_Window *)h, &w, &hh)) return FALSE;   /* pixels: what the swapchain needs */
     r->right = w; r->bottom = hh;
     return TRUE;
 }
@@ -608,13 +625,24 @@ int display_mouse_pixels(int *x, int *y) {
     *x = (int)(g_ptr_x * d); *y = (int)(g_ptr_y * d);
     return 1;
 }
+/* The windowed client size on display d (gfx_options.c gfx_window_size), after aspect_ratio = auto has the monitor's shape */
+static void window_size(SDL_DisplayID d, int *w, int *h) {
+    const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(d);
+    SDL_Rect b = {0, 0, 0, 0};
+    if (dm) gfx_aspect_window(dm->w, dm->h);
+    SDL_GetDisplayUsableBounds(d, &b);
+    gfx_window_size(b.w, b.h, w, h);
+}
 static void window_apply(SDL_Window *w) {
     const GfxOptions *go = gfx_options();
+    int cw, ch;
+    window_size(SDL_GetDisplayForWindow(w), &cw, &ch);
     SDL_SetWindowFullscreen(w, go->window_mode != 0);
-    if (!go->window_mode) SDL_SetWindowSize(w, go->width, go->height);
+    if (!go->window_mode) SDL_SetWindowSize(w, cw, ch);
     int pw = 0, ph = 0;
     SDL_SyncWindow(w);                                   /* (waits for the compositor, at most about a second) */
     SDL_GetWindowSizeInPixels(w, &pw, &ph);
+    client_size_update(w);
     printf("display: window %s, client %dx%d pixels now%c", go->window_mode ? "desktop fullscreen" : "windowed", pw, ph, 10);
 }
 #ifdef __APPLE__
@@ -668,16 +696,18 @@ static SDL_Window *window_open(void) {
         SDL_SetWindowTitle(w, g_title);
         window_apply(w);
         if (visible) SDL_ShowWindow(w);
-    } else w = SDL_CreateWindow(g_title, go->width, go->height, flags);
+    } else {
+        int cw, ch;
+        window_size(SDL_GetPrimaryDisplay(), &cw, &ch);
+        w = SDL_CreateWindow(g_title, cw, ch, flags);
+        if (w && visible && go->window_mode) SDL_SyncWindow(w);      /* Wayland: wait for the compositor's fullscreen configure before swapchain creation */
+    }
     if (!w) { printf("display: the window cannot be made: %s%c", SDL_GetError(), 10); fflush(stdout); ExitProcess(5); }
     int pw = 0, ph = 0;
     SDL_GetWindowSizeInPixels(w, &pw, &ph);
+    client_size_update(w);
     printf("display: window %s, client %dx%d pixels (SDL %s video%s)%c", go->window_mode ? "desktop fullscreen" : "windowed", pw, ph,
            SDL_GetCurrentVideoDriver(), visible ? "" : ", hidden (SB_SHOW=0)", 10);
-    {   /* [storybook] aspect_ratio = auto: the window's shape; borderless / fullscreen: the monitor's (the window may not have its size yet) */
-        const SDL_DisplayMode *dm = go->window_mode ? SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(w)) : NULL;
-        gfx_aspect_window(dm ? dm->w : pw, dm ? dm->h : ph);
-    }
     g_hwnd = (HWND)w;
     InterlockedExchange(&g_ready, 1);
     { const char *ks = getenv("SB_KBM_SCRIPT"); if (ks && ks[0]) { g_kbm_test = 1; CreateThread(NULL, 0, kbm_script_thread, (LPVOID)ks, 0, NULL); } }
@@ -707,6 +737,12 @@ static void window_event(SDL_Window *w, const SDL_Event *ev) {
         if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_ESCAPE && g_mouse_grab && !(SDL_GetWindowFlags(w) & SDL_WINDOW_FULLSCREEN)) {
             g_mouse_grab = 0;
             sdl_mouse_update(w);
+        }
+        if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_WINDOW_RESIZED ||
+            e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
+            e.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN || e.type == SDL_EVENT_WINDOW_MAXIMIZED ||
+            e.type == SDL_EVENT_WINDOW_RESTORED) {
+            client_size_update(w);
         }
         if (g_apply_ev && e.type == g_apply_ev) { window_apply(w); return; }
         if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {   /* as WM_CLOSE: nn::oe decides */

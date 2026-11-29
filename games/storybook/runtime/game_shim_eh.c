@@ -5,6 +5,7 @@
 #include "game_shim.c"
 #include "scene_step.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -390,4 +391,222 @@ void h_main_pass(Ctx *c) {
         }
     }
     host_import(c, SB_IMP_SIGNAL_LEVENT);
+}
+
+/* ============================================================================
+ * Ultrawide (21:9, 32:9, arbitrary wide) and 16:10 aspect ratio support
+ * ============================================================================ */
+static float sb_aspect(void) {
+    static float a = -1.0f;
+    if (a < 0.0f) {
+        const char *e = getenv("RECOMPS_ASPECT");
+        float v = e ? (float)atof(e) : 0.0f;
+        if (v < 0.25f || v > 8.0f || fabsf(v - 16.0f / 9.0f) < 0.005f) v = 0.0f;
+        a = v;
+    }
+    return a;
+}
+
+/* Compute aspect-adjusted screen dimensions.
+ * Wider than 16:9 (ultrawide: 21:9, 32:9, ...): keep base height (900 docked / 720 handheld) and widen width.
+ * Narrower than 16:9 (e.g. 16:10): keep base width (1600 docked / 1280 handheld) and expand height (1600x1000 / 1280x800)
+ * so the backing render-target pool is always >= 1600x900 (docked) / 1280x720 (handheld) for hardcoded 16:9 views. */
+static void sb_dims(int handheld, uint32_t *w, uint32_t *h) {
+    uint32_t bw = handheld ? 1280u : 1600u;
+    uint32_t bh = handheld ? 720u : 900u;
+    float a = sb_aspect();
+    if (a > 0.0f) {
+        if (a > 16.0f / 9.0f) {
+            uint32_t nw = (uint32_t)((double)bh * (double)a + 2.0) & ~3u;
+            if (nw < bw) nw = bw;
+            if (nw > 8192u) nw = 8192u;
+            bw = nw;
+        } else {
+            uint32_t nh = (uint32_t)((double)bw / (double)a + 2.0) & ~3u;
+            if (nh < bh) nh = bh;
+            if (nh > 4320u) nh = 4320u;
+            bh = nh;
+        }
+    }
+    *w = bw;
+    *h = bh;
+}
+
+static double sb_aspect_mem_scale(void) {
+    float a = sb_aspect();
+    if (a <= 0.0f) return 1.0;
+    return a > 16.0f / 9.0f ? (double)a * 9.0 / 16.0 : (16.0 / 9.0) / (double)a;
+}
+
+/* Pure double tan(x) and atan(x) for x in [0, 1.4] so game.so needs no extra libm imports under -nostdlib. */
+static double sb_tan(double x) {
+    double x2 = x * x;
+    double cf = 19.0;
+    for (int k = 17; k >= 1; k -= 2) cf = (double)k - x2 / cf;
+    return x / cf;
+}
+static double sb_atan(double x) {
+    int inv = 0;
+    if (x > 1.0) { x = 1.0 / x; inv = 1; }
+    double u = x / (1.0 + sqrt(1.0 + x * x));
+    double u2 = u * u, sum = 0.0, term = u;
+    for (int k = 0; k < 12; k++) {
+        sum += term / (double)(2 * k + 1);
+        term *= -u2;
+    }
+    double r = 2.0 * sum;
+    return inv ? 1.5707963267948966 - r : r;
+}
+
+static void sb_wrf32(uint64_t addr, float v) {
+    uint32_t bits;
+    memcpy(&bits, &v, 4);
+    wr32(addr, bits);
+}
+
+B3_FN void f_71015555e4(Ctx *c);
+void h_gfx_setup(Ctx *c) {
+    double sc = sb_aspect_mem_scale();
+    if (sc > 1.001 && c->x[0]) {
+        uint64_t rt_heap = rd64(c->x[0] + 0x88ULL);
+        uint64_t grown = ((uint64_t)((double)rt_heap * sc) + 0x1fffffULL) & ~0x1fffffULL;
+        wr64(c->x[0] + 0x88ULL, grown);
+        uint32_t dw, dh, hw, hh;
+        sb_dims(0, &dw, &dh);
+        sb_dims(1, &hw, &hh);
+        printf("storybook: aspect %.6f -> docked %ux%u, handheld %ux%u, RT heap 0x%llx -> 0x%llx\n",
+               (double)sb_aspect(), dw, dh, hw, hh, (unsigned long long)rt_heap, (unsigned long long)grown);
+        fflush(stdout);
+    }
+    f_71015555e4(c);
+}
+
+/* Patched at 0x71015572f8 (replacing: str w8, [sp, #0x60]) inside Hw::cGraphicDevice::initialize.
+ * c->x[23]/c->x[27] are the NVN window texture size (docked), [sp+0x58]/[sp+0x60] are the active mode size. */
+void h_win_dims(Ctx *c) {
+    wr32(c->x[31] + 0x60ULL, (uint32_t)c->x[8]);
+    if (sb_aspect() <= 0.0f) return;
+    int handheld = ((uint32_t)c->x[8] == 720u);
+    uint32_t dw, dh, aw, ah;
+    sb_dims(0, &dw, &dh);
+    sb_dims(handheld, &aw, &ah);
+    c->x[23] = dw;
+    c->x[27] = dh;
+    wr32(c->x[31] + 0x58ULL, aw);
+    wr32(c->x[31] + 0x60ULL, ah);
+}
+
+/* Patched at 0x7100ffa9d0 (replacing: csel w25, w9, w8, eq) in the per-frame window crop check.
+ * w26 == 0 means docked, w26 != 0 means handheld; w27 = width, w25 = height. */
+void h_crop_dims(Ctx *c) {
+    int handheld = ((uint32_t)c->x[26] != 0u);
+    uint32_t w, h;
+    sb_dims(handheld, &w, &h);
+    c->x[27] = w;
+    c->x[25] = h;
+}
+
+/* Patched at 0x710100262c (replacing: str w21, [x9, #0xb0]) in the 2D ortho camera initializer.
+ * x9 = [0x71050cf800] holds three 0x40-byte ortho structs (0..1280 x 0..720).
+ * Expand all three symmetrically around 1280x720 to match the active screen aspect ratio so
+ * virtual 1280x720 UI elements and 16:9 movies render with 1:1 square pixels centered in the frame. */
+void h_ui_ortho(Ctx *c) {
+    uint64_t base = c->x[9];
+    wr32(base + 0xb0ULL, (uint32_t)c->x[21]);
+    float a = sb_aspect();
+    if (a <= 0.0f || !base) return;
+    uint32_t dw = 0, dh = 0;
+    sb_dims(0, &dw, &dh);
+    double ra = (dw > 0 && dh > 0) ? (double)dw / (double)dh : (double)a;
+    float l = 0.0f, r = 1280.0f, t = 0.0f, b = 720.0f;
+    if (ra > 16.0 / 9.0 + 1e-4) {
+        double vw = 720.0 * ra;
+        double px = (vw - 1280.0) * 0.5;
+        l = (float)(-px);
+        r = (float)(1280.0 + px);
+    } else if (ra < 16.0 / 9.0 - 1e-4) {
+        double vh = 1280.0 / ra;
+        double py = (vh - 720.0) * 0.5;
+        t = (float)(-py);
+        b = (float)(720.0 + py);
+    }
+    printf("storybook: ui_ortho [%.2f..%.2f] x [%.2f..%.2f] (dims %ux%u)\n", (double)l, (double)r, (double)t, (double)b, dw, dh);
+    fflush(stdout);
+    for (int i = 0; i < 3; i++) {
+        uint64_t o = base + (uint64_t)i * 0x40ULL;
+        sb_wrf32(o + 0x18ULL, l);
+        sb_wrf32(o + 0x1cULL, r);
+        sb_wrf32(o + 0x20ULL, t);
+        sb_wrf32(o + 0x24ULL, b);
+        wr32(o + 0x30ULL, 1u);
+    }
+}
+
+B3_FN void f_7101049220(Ctx *c);
+void h_rt_pool_init(Ctx *c) {
+    if (sb_aspect() > 0.0f) {
+        int handheld = ((uint32_t)c->x[1] == 720u);
+        uint32_t w, h;
+        sb_dims(handheld, &w, &h);
+        c->x[0] = w;
+        c->x[1] = h;
+    }
+    f_7101049220(c);
+}
+
+B3_FN void f_7101049350(Ctx *c);
+void h_rt_targets_init(Ctx *c) {
+    if (sb_aspect() > 0.0f) {
+        int handheld = ((uint32_t)c->x[1] == 720u);
+        uint32_t w, h;
+        sb_dims(handheld, &w, &h);
+        c->x[0] = w;
+        c->x[1] = h;
+    }
+    f_7101049350(c);
+}
+
+/* Camera projection & frustum update (0x710152840c).
+ * x0 points to a pointer to the camera struct:
+ *   +0x270 near, +0x274 far, +0x278 aspect, +0x27c vfov (rad), +0x28c proj_dirty.
+ * Only touches screen-aspect cameras (initial aspect near 16:9 or target aspect); leaves 1:1 shadow/reflection cameras alone.
+ * For >16:9 (ultrawide): Hor+ (keeps vfov, sets aspect = target).
+ * For <16:9 (e.g. 16:10): Vert+ (sets aspect = target, temporarily expands vfov so horizontal FOV matches 16:9). */
+B3_FN void f_710152840c(Ctx *c);
+void h_cam_proj(Ctx *c) {
+    float a = sb_aspect();
+    uint64_t cam = (a > 0.0f && c->x[0]) ? rd64(c->x[0]) : 0;
+    uint32_t saved_fov_bits = 0;
+    int restore_fov = 0;
+    if (cam) {
+        uint32_t abits = rd32(cam + 0x278ULL);
+        float cur_a;
+        memcpy(&cur_a, &abits, 4);
+        int is_screen = (fabsf(cur_a - 16.0f / 9.0f) < 0.08f) || (fabsf(cur_a - a) < 0.08f);
+        if (is_screen) {
+            if (fabsf(cur_a - a) > 1e-4f) {
+                uint32_t nbits;
+                memcpy(&nbits, &a, 4);
+                wr32(cam + 0x278ULL, nbits);
+                wr32(cam + 0x28cULL, 1u);
+            }
+            if (a < 16.0f / 9.0f) {
+                saved_fov_bits = rd32(cam + 0x27cULL);
+                float fov;
+                memcpy(&fov, &saved_fov_bits, 4);
+                if (fov > 0.01f && fov < 2.8f) {
+                    double t = sb_tan((double)fov * 0.5) * (16.0 / 9.0) / (double)a;
+                    float nfov = (float)(2.0 * sb_atan(t));
+                    if (nfov > 2.95f) nfov = 2.95f;
+                    uint32_t fbits;
+                    memcpy(&fbits, &nfov, 4);
+                    wr32(cam + 0x27cULL, fbits);
+                    wr32(cam + 0x28cULL, 1u);
+                    restore_fov = 1;
+                }
+            }
+        }
+    }
+    f_710152840c(c);
+    if (restore_fov) wr32(cam + 0x27cULL, saved_fov_bits);
 }
