@@ -549,6 +549,7 @@ static void CALLBACK fiber_main(void *arg) {
     for (;;) {
         c->tpidr = o->tp;
         c->x[0] = o->arg;
+        set_current_guest_ctx(c);
         hitch_cur_ctx(c);
         call_guest(c, o->fn);                         /* returns the fiber to switch to next, or null */
         uint64_t next = c->x[0];
@@ -577,6 +578,7 @@ static void fib_switch(Ctx *c) {
     }
     SwitchToFiber(next ? obj(next)->fiber : t_thread_fiber);
     if (self) c->tpidr = obj(self)->tp;               /* resumed, possibly by another thread */
+    set_current_guest_ctx(c);
     hitch_cur_ctx(c);
 }
 static void fib_current(Ctx *c) { RET(t_fiber); }
