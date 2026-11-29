@@ -97,6 +97,7 @@ static void state_flags_set(uint32_t f) {
 }
 
 __declspec(dllexport) volatile int game_cutscene_fps;      /* 0 = not read yet, 30 / 60; pcmenu.c changes it live */
+__declspec(dllexport) volatile int game_cutscene_now;      /* 1 while the game runs a cutscene (its fixed-step mode, whatever cutscene_fps is); nvn_vk_draw.c uw2d_begin */
 static int g_fps_forced;                                   /* this fixed-step frame forces present interval 1 (mode 0) */
 static int g_one_pass;                                     /* this fixed-step frame runs 1 alternating logic pass instead of 2 */
 static int g_half;                                         /* last fixed-step frame ran Kind 1 alone -> next runs Kind 2 */
@@ -285,6 +286,7 @@ void h_frame_clock(Ctx *c) {
     int cutscene_fixed = fixed && s0 == 1.0f && (flags & 0x50000000u) == 0x50000000u;
     int load_fixed = fixed && s0 == 4.0f;
 
+    game_cutscene_now = cutscene_fixed;
     g_fps_forced = !stock30_on() && cutscene_fixed && (game_cutscene_fps == 60 || uncap_on());
     g_one_pass = g_fps_forced;
 
