@@ -1,0 +1,343 @@
+<!doctype html>
+<!--
+  Storybook launcher: three alternative directions to the storybook-spread mockup (launcher-mockup.html), each as a
+  title screen and a build screen on the launcher's 1280 x 800 stage.
+    A  Moonlit clearing   a full-bleed night scene; the menu a glowing column under the moon; the build fills the moon.
+    B  Pop-up papercraft   layered paper cut-outs at dusk; the menu hangs as paper tags; the build raises a paper sun.
+    C  Grimoire cards      plum velvet and gold foil; the menu a fan of cards; the build lights a row of candles.
+  ?alt=a|b|c&screen=title|build shows one screen; no parameters shows all six.
+  Captures: alt-<a|b|c>-<title|build>.png. Versions, counts and times are placeholders.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storybook launcher alternatives</title>
+<style>
+@font-face { font-family: "Marcellus"; src: url("../../launcher/ui/fonts/Marcellus-Regular.ttf"); }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Source Sans 3"; src: url("../../launcher/ui/fonts/SourceSans3-SemiBold.ttf"); font-weight: 600; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #111; }
+body { font-family: "Source Sans 3", sans-serif; }
+.screen { position: relative; width: 1280px; height: 800px; overflow: hidden; margin: 0 auto 24px; }
+body.single .screen { margin: 0; }
+.abs { position: absolute; }
+svg.full { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: center; padding: 0 40px; gap: 34px;
+  font-family: "Marcellus"; font-size: 20px; }
+.foot .info { flex: 1; display: flex; align-items: center; gap: 12px; font-family: "Source Sans 3"; font-size: 15px; }
+.foot .info img { width: 34px; height: 34px; }
+.hint { display: flex; align-items: center; gap: 10px; }
+.gl { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 2px solid currentColor;
+  font-family: "Source Sans 3"; font-weight: 600; font-size: 15px; }
+
+/* =================================================================== A: moonlit clearing */
+.a { background: radial-gradient(ellipse 60% 55% at 50% 22%, #2b6a58, #0f3329 55%, #04120e); color: #f6ecd0; }
+.a .logo { left: 50%; top: 22px; width: 520px; margin-left: -260px; }
+.a .menu { left: 0; right: 0; top: 300px; text-align: center; }
+.a .mi { position: relative; height: 54px; line-height: 54px; font-family: "Marcellus"; font-size: 28px; letter-spacing: 3px; color: #d8cfae; opacity: .7; }
+.a .mi.far { opacity: .35; font-size: 23px; height: 44px; line-height: 44px; }
+.a .mi.on { color: #fff6d8; opacity: 1; font-size: 38px; height: 70px; line-height: 70px; text-shadow: 0 0 18px #ffd98a, 0 0 40px #ffd98a88; }
+.a .mi.on::before, .a .mi.on::after { content: ""; position: absolute; top: 50%; width: 150px; height: 1.5px; }
+.a .mi.on::before { right: calc(50% + 110px); background: linear-gradient(90deg, transparent, #e8c46e); }
+.a .mi.on::after { left: calc(50% + 110px); background: linear-gradient(270deg, transparent, #e8c46e); }
+.a .mi .lf { display: inline-block; width: 16px; height: 16px; vertical-align: middle; margin: 0 16px; color: #5fd39a; filter: drop-shadow(0 0 6px #5fd39a); }
+.a .desc { left: 50%; width: 760px; margin-left: -380px; top: 628px; text-align: center; font-size: 18px; color: #e9dfc0; }
+.a .desc::before, .a .desc::after { content: ""; display: block; height: 1px; margin: 10px auto; width: 70%; background: linear-gradient(90deg, transparent, #e8c46e99, transparent); }
+.a .foot { color: #f6e9c8; background: linear-gradient(180deg, transparent, #020806e0 60%); }
+.a .foot .info { color: #cbbd98; }
+.a .gl { color: #e8c46e; }
+.a .bmoon { left: 50%; top: 120px; width: 380px; height: 380px; margin-left: -190px; }
+.a .pct { left: 0; right: 0; top: 268px; text-align: center; font-family: "Marcellus"; font-size: 64px; color: #3a2614; text-shadow: 0 0 6px #fff6d8, 0 0 14px #fff6d8, 0 0 24px #fff6d8; }
+.a .sub { left: 0; right: 0; top: 350px; text-align: center; font-size: 15px; letter-spacing: 3px; color: #6a4c28; text-transform: uppercase; }
+.a .lanterns { left: 50%; top: 530px; width: 900px; margin-left: -450px; display: flex; justify-content: space-between; }
+.a .lan { width: 160px; text-align: center; font-family: "Marcellus"; font-size: 18px; color: #d8cfae; }
+.a .lan .dot { width: 22px; height: 22px; margin: 0 auto 10px; border-radius: 50%; border: 2px solid #e8c46e88; }
+.a .lan.done .dot { background: #ffe9a0; border-color: #ffe9a0; box-shadow: 0 0 14px 4px #ffe9a088; }
+.a .lan.run .dot { background: radial-gradient(#ffe9a0, #e8c46e00 70%); border-color: #ffe9a0; box-shadow: 0 0 22px 8px #ffe9a066; }
+.a .lan.run { color: #fff6d8; }
+.a .lan.wait { opacity: .45; }
+.a .lan small { display: block; font-family: "Source Sans 3"; font-size: 13px; color: #b9ad8c; margin-top: 2px; }
+.a .lanline { left: 270px; right: 270px; top: 540px; height: 2px; background: linear-gradient(90deg, #ffe9a0 0 46%, #e8c46e44 46%); }
+.a .say { left: 0; right: 0; top: 640px; text-align: center; font-family: "Marcellus"; font-size: 20px; color: #e9dfc0; }
+
+/* =================================================================== B: pop-up papercraft */
+.b { background: linear-gradient(180deg, #f7d9b5 0%, #f2b896 38%, #d98a8a 70%, #a85f7a 100%); color: #3b2a2a; }
+.b .paper { filter: drop-shadow(0 6px 6px #5a2a3a55); }
+.b .grain { position: absolute; inset: 0; opacity: .22; mix-blend-mode: multiply; }
+.b .banner { left: 70px; top: 46px; width: 520px; height: 200px; }
+.b .banner .bg { position: absolute; inset: 0; background: #fff6e6; clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%); filter: drop-shadow(0 6px 6px #5a2a3a55); }
+.b .banner img { position: absolute; left: 30px; top: -20px; width: 460px; }
+.b .branch { left: 70px; top: 282px; width: 520px; height: 18px; border-radius: 9px; background: linear-gradient(180deg, #8a5a3c, #5e3a26); box-shadow: 0 4px 6px #5a2a3a55; }
+.b .tags { left: 92px; top: 290px; display: flex; flex-direction: column; gap: 10px; }
+.b .tag { position: relative; display: flex; align-items: center; gap: 14px; width: 330px; height: 52px; padding: 0 22px 0 40px; margin-left: 0;
+  font-family: "Marcellus"; font-size: 24px; color: #4a3434; background: #fff6e6; clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%);
+  filter: drop-shadow(0 4px 4px #5a2a3a44); }
+.b .tag::before { content: ""; position: absolute; left: 14px; top: 21px; width: 10px; height: 10px; border-radius: 50%; background: #d98a8a; box-shadow: inset 0 1px 2px #0005; }
+.b .tag.on { width: 380px; background: #3f7f6e; color: #fff6e6; transform: translateX(26px) rotate(-2deg); font-size: 27px; }
+.b .tag.on::before { background: #f7d9b5; }
+.b .tag.dim { opacity: .6; }
+.b .tag .k { margin-left: auto; font-family: "Source Sans 3"; font-size: 14px; letter-spacing: 1px; opacity: .7; }
+.b .note { left: 650px; top: 520px; width: 330px; padding: 18px 22px; background: #fff6e6; transform: rotate(2deg); font-size: 17px; line-height: 1.45; color: #4a3434;
+  filter: drop-shadow(0 6px 6px #5a2a3a55); }
+.b .note b { font-family: "Marcellus"; font-weight: 400; font-size: 22px; display: block; margin-bottom: 4px; color: #2f6a5a; }
+.b .note::before { content: ""; position: absolute; left: 50%; top: -12px; width: 80px; height: 24px; margin-left: -40px; background: #f2b89699; transform: rotate(-4deg); }
+.b .foot { color: #fff6e6; background: #5e3a46d9; }
+.b .foot .info { color: #f7d9b5; }
+.b .gl { color: #fff6e6; }
+.b .sun { left: 0; top: 0; }
+.b .pct { left: 60px; top: 64px; font-family: "Marcellus"; font-size: 96px; color: #fff6e6; text-shadow: 0 4px 0 #a85f7a; }
+.b .sub { left: 66px; top: 186px; font-size: 16px; letter-spacing: 3px; text-transform: uppercase; color: #6a3a4a; }
+.b .btags { right: 70px; top: 60px; display: flex; flex-direction: column; gap: 10px; }
+.b .btags .tag { width: 380px; }
+.b .btags .tag.on { transform: translateX(-20px) rotate(2deg); width: 400px; }
+.b .btags .tag.done { background: #e9f3e6; }
+.b .btags .tag.done .k { color: #2f6a5a; opacity: 1; font-weight: 600; }
+
+/* =================================================================== C: grimoire cards */
+.c { background: radial-gradient(ellipse 70% 60% at 50% 30%, #5a2450, #2e0f2a 60%, #14060f); color: #f3e2c0; }
+.c .logo { left: 50%; top: 18px; width: 460px; margin-left: -230px; }
+.c .desc { left: 50%; width: 640px; margin-left: -320px; top: 236px; text-align: center; }
+.c .desc .t { font-family: "Marcellus"; font-size: 30px; color: #f6d892; letter-spacing: 2px; }
+.c .desc .d { font-size: 17px; color: #d9c4a2; margin-top: 4px; }
+.c .card { position: absolute; width: 170px; height: 262px; border-radius: 12px; transform-origin: 50% 900px;
+  background: linear-gradient(160deg, #3a1236, #1d0819); box-shadow: 0 16px 30px #000a, inset 0 0 0 2px #c9a25a, inset 0 0 0 8px #3a1236, inset 0 0 0 9px #c9a25a88; }
+.c .card .ic { position: absolute; left: 30px; top: 40px; width: 110px; height: 110px; color: #e8c46e; }
+.c .card .nm { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-family: "Marcellus"; font-size: 21px; color: #f3e2c0; letter-spacing: 1px; }
+.c .card .rn { position: absolute; left: 0; right: 0; top: 14px; text-align: center; font-family: "Marcellus"; font-size: 13px; letter-spacing: 3px; color: #c9a25a; }
+.c .card.on { background: linear-gradient(160deg, #1f6b52, #0c2b23); box-shadow: 0 0 40px 6px #ffd98a66, 0 16px 30px #000a, inset 0 0 0 2px #ffe9a0, inset 0 0 0 8px #1f5546, inset 0 0 0 9px #ffe9a0aa; }
+.c .card.on .ic { color: #ffe9a0; filter: drop-shadow(0 0 8px #ffe9a0aa); }
+.c .foot { color: #f3e2c0; background: #0d040ae6; border-top: 1px solid #c9a25a55; }
+.c .foot .info { color: #c9b08a; }
+.c .gl { color: #e8c46e; }
+.c .filig { position: absolute; color: #c9a25a; opacity: .5; }
+.c .candles { left: 50%; top: 270px; width: 900px; margin-left: -450px; display: flex; justify-content: space-between; align-items: flex-end; }
+.c .cnd { width: 150px; text-align: center; }
+.c .cnd svg { width: 70px; height: 200px; }
+.c .cnd .nm { font-family: "Marcellus"; font-size: 19px; margin-top: 10px; }
+.c .cnd small { display: block; font-size: 13px; color: #c9b08a; }
+.c .cnd.wait { opacity: .5; }
+.c .bar { left: 190px; right: 190px; top: 560px; height: 6px; border-radius: 3px; background: #c9a25a33; }
+.c .bar i { display: block; width: 54%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #c9a25a, #ffe9a0); box-shadow: 0 0 12px #ffe9a0aa; }
+.c .pct { left: 0; right: 0; top: 590px; text-align: center; font-family: "Marcellus"; font-size: 44px; color: #f6d892; }
+.c .say { left: 0; right: 0; top: 650px; text-align: center; font-size: 17px; color: #d9c4a2; }
+.c h2 { position: absolute; left: 0; right: 0; top: 200px; text-align: center; margin: 0; font-family: "Marcellus"; font-weight: 400; font-size: 32px; color: #f6d892; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="grainf"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 .4  0 0 0 0 .3  0 0 0 0 .3  0 0 0 .9 0"/></filter>
+  </defs>
+  <symbol id="leaf" viewBox="0 0 24 24"><path d="M3 21C3 11 9 4 21 3c-1 12-8 18-18 18Z" fill="currentColor"/></symbol>
+  <!-- card icons, gold line -->
+  <symbol id="i-play" viewBox="0 0 110 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="55" cy="55" r="44"/><circle cx="55" cy="55" r="36" stroke-dasharray="2 5"/><path d="M45 36v38l30-19Z"/></symbol>
+  <symbol id="i-mods" viewBox="0 0 110 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M44 18h22M48 18v22L28 82a8 8 0 0 0 7 12h40a8 8 0 0 0 7-12L62 40V18"/><path d="M34 70h42"/><circle cx="48" cy="80" r="3"/><circle cx="62" cy="76" r="2"/><path d="M82 24l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></symbol>
+  <symbol id="i-set" viewBox="0 0 110 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="55" cy="55" r="14"/><path d="M55 17v12M55 81v12M17 55h12M81 55h12M28 28l9 9M73 73l9 9M28 82l9-9M73 37l9-9"/><circle cx="55" cy="55" r="30"/></symbol>
+  <symbol id="i-book" viewBox="0 0 110 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M55 30c-10-7-26-8-38-4v56c12-4 28-3 38 4 10-7 26-8 38-4V26c-12-4-28-3-38 4Z"/><path d="M55 30v56M26 40c7-1 14 0 20 3M26 52c7-1 14 0 20 3M64 43c6-3 13-4 20-3M64 55c6-3 13-4 20-3"/></symbol>
+  <symbol id="i-door" viewBox="0 0 110 110" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M30 94V40a25 25 0 0 1 50 0v54Z"/><path d="M22 94h66"/><circle cx="68" cy="66" r="3"/><path d="M55 22v-8M44 26l-4-6M66 26l4-6"/></symbol>
+</svg>
+
+<!-- =================================================================== A: title -->
+<section class="screen a" data-alt="a" data-screen="title">
+  <svg class="full scene-a" viewBox="0 0 1280 800"></svg>
+  <img class="abs logo" src="../images/storybook-logo.svg" alt="Storybook">
+  <div class="abs menu">
+    <div class="mi far">Your dump</div>
+    <div class="mi">Settings</div>
+    <div class="mi on"><svg class="lf"><use href="#leaf"/></svg>Play<svg class="lf" style="transform:scaleX(-1)"><use href="#leaf"/></svg></div>
+    <div class="mi">Mods</div>
+    <div class="mi far">Quit</div>
+  </div>
+  <div class="abs desc">Start Bayonetta Origins, built from your own dump. 2 mods on.</div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div><div class="hint"><span class="gl">A</span>Play</div></div>
+</section>
+
+<!-- =================================================================== A: build -->
+<section class="screen a" data-alt="a" data-screen="build">
+  <svg class="full scene-a dim" viewBox="0 0 1280 800"></svg>
+  <svg class="abs bmoon" viewBox="0 0 380 380">
+    <defs>
+      <radialGradient id="am" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#fffbea"/><stop offset=".6" stop-color="#fbe7a8"/><stop offset="1" stop-color="#e9c46a"/></radialGradient>
+      <radialGradient id="ah" cx="50%" cy="50%" r="50%"><stop offset=".5" stop-color="#fff1c2" stop-opacity=".5"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+      <clipPath id="amc"><circle cx="190" cy="190" r="130"/></clipPath>
+    </defs>
+    <circle cx="190" cy="190" r="190" fill="url(#ah)"/>
+    <circle cx="190" cy="190" r="130" fill="#0c2b23" stroke="#e8c46e66" stroke-width="2"/>
+    <!-- the lit part rises from the bottom as the build goes: 54 % -->
+    <rect x="60" y="179.6" width="260" height="140.4" fill="url(#am)" clip-path="url(#amc)"/>
+    <path d="M60 179.6 Q 125 170 190 179.6 T 320 179.6" fill="none" stroke="#fff6d8" stroke-width="2" clip-path="url(#amc)" opacity=".8"/>
+  </svg>
+  <div class="abs pct">54%</div>
+  <div class="abs sub">Compiling</div>
+  <div class="abs lanline"></div>
+  <div class="abs lanterns">
+    <div class="lan done"><div class="dot"></div>Read the dump<small>0:12</small></div>
+    <div class="lan done"><div class="dot"></div>Lift the code<small>2:48</small></div>
+    <div class="lan run"><div class="dot"></div>Compile<small>1,284 of 2,960</small></div>
+    <div class="lan wait"><div class="dot"></div>Link<small>&nbsp;</small></div>
+    <div class="lan wait"><div class="dot"></div>Shaders<small>&nbsp;</small></div>
+  </div>
+  <div class="abs say">The moon fills as the game is built. About 6 minutes left.</div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · building</div>
+    <div class="hint"><span class="gl">Y</span>Show log</div><div class="hint"><span class="gl">B</span>Stop</div></div>
+</section>
+
+<!-- =================================================================== B: title -->
+<section class="screen b" data-alt="b" data-screen="title">
+  <svg class="full scene-b" viewBox="0 0 1280 800"></svg>
+  <svg class="grain" viewBox="0 0 1280 800"><rect width="1280" height="800" filter="url(#grainf)"/></svg>
+  <div class="abs banner"><div class="bg"></div><img src="../images/storybook-logo.svg" alt="Storybook"></div>
+  <div class="abs branch"></div>
+  <div class="abs tags">
+    <div class="tag on">Play<span class="k">READY</span></div>
+    <div class="tag">Mods<span class="k">2 ON</span></div>
+    <div class="tag">Settings</div>
+    <div class="tag">Your dump</div>
+    <div class="tag dim">Quit</div>
+  </div>
+  <div class="abs note"><b>Play</b>Start Bayonetta Origins, built from your own dump. Your saves and settings are kept between builds.</div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div><div class="hint"><span class="gl">A</span>Play</div></div>
+</section>
+
+<!-- =================================================================== B: build -->
+<section class="screen b" data-alt="b" data-screen="build">
+  <svg class="full scene-b sunrise" viewBox="0 0 1280 800"></svg>
+  <svg class="grain" viewBox="0 0 1280 800"><rect width="1280" height="800" filter="url(#grainf)"/></svg>
+  <div class="abs pct">54%</div>
+  <div class="abs sub">The sun rises as the game is built</div>
+  <div class="abs btags">
+    <div class="tag done">Read the dump<span class="k">✓ 0:12</span></div>
+    <div class="tag done">Lift the code<span class="k">✓ 2:48</span></div>
+    <div class="tag on">Compile<span class="k">1,284 / 2,960</span></div>
+    <div class="tag dim">Link</div>
+    <div class="tag dim">Shaders and textures</div>
+  </div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · building · about 6 minutes left</div>
+    <div class="hint"><span class="gl">Y</span>Show log</div><div class="hint"><span class="gl">B</span>Stop</div></div>
+</section>
+
+<!-- =================================================================== C: title -->
+<section class="screen c" data-alt="c" data-screen="title">
+  <svg class="full scene-c" viewBox="0 0 1280 800"></svg>
+  <img class="abs logo" src="../images/storybook-logo.svg" alt="Storybook">
+  <div class="abs desc"><div class="t">Play</div><div class="d">Start Bayonetta Origins, built from your own dump. 2 mods on.</div></div>
+  <div class="cards"></div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · unofficial · built from your own copy</div>
+    <div class="hint"><span class="gl">B</span>Back</div><div class="hint"><span class="gl">A</span>Draw</div></div>
+</section>
+
+<!-- =================================================================== C: build -->
+<section class="screen c" data-alt="c" data-screen="build">
+  <svg class="full scene-c" viewBox="0 0 1280 800"></svg>
+  <img class="abs logo" src="../images/storybook-logo.svg" alt="Storybook" style="width:340px;margin-left:-170px;top:6px">
+  <h2>Building your copy</h2>
+  <div class="abs candles"></div>
+  <div class="abs bar"><i></i></div>
+  <div class="abs pct">54%</div>
+  <div class="abs say">Compiling 1,284 of 2,960 files · about 6 minutes left</div>
+  <div class="foot"><div class="info"><img src="../images/storybook-icon.svg" alt="">Storybook 0.1.0 · building</div>
+    <div class="hint"><span class="gl">Y</span>Show log</div><div class="hint"><span class="gl">B</span>Stop</div></div>
+</section>
+
+<script>
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function pine(cx, base, h, w, tiers) {
+  const top = base - h; let d = `M${cx} ${top}`; const R = [];
+  for (let i = 0; i < tiers; i++) { const t = (i + 1) / tiers, y = top + h * t * .92, hw = w / 2 * (.35 + .65 * t); R.push([cx + hw, y, cx + hw * .55, y - h * .06]); }
+  R.forEach(([x, y, ix, iy], i) => { d += ` Q${x - (x - cx) * .25} ${y - h * .08} ${x} ${y}`; if (i < tiers - 1) d += ` Q${(x + ix) / 2} ${y - h * .01} ${ix} ${iy + h * .02}`; });
+  d += ` L${cx + w * .06} ${base + 60} L${cx - w * .06} ${base + 60}`;
+  for (let i = tiers - 1; i >= 0; i--) {
+    const [x, y, ix, iy] = R[i], lx = 2 * cx - x, lix = 2 * cx - ix;
+    d += i < tiers - 1 ? ` L${lix} ${iy + h * .02} Q${(lx + lix) / 2} ${y - h * .01} ${lx} ${y}` : ` L${lx} ${y}`;
+    d += ` Q${lx + (cx - lx) * .25} ${y - h * .08} ` + (i > 0 ? `${2 * cx - R[i - 1][2]} ${R[i - 1][3] + h * .02}` : `${cx} ${top}`);
+  }
+  return d + 'Z';
+}
+const P = (d, a = '') => `<path d="${d}" ${a}/>`;
+
+// ---- A: a clearing ringed by pines, the moon over it, fireflies
+document.querySelectorAll('.scene-a').forEach(svg => {
+  seed = 11; let s = `<defs>
+    <radialGradient id="aMoonH" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fff1c2" stop-opacity=".55"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="aFar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d5444"/><stop offset="1" stop-color="#0c2b23"/></linearGradient>
+    <linearGradient id="aNear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a21"/><stop offset="1" stop-color="#020806"/></linearGradient>
+    <radialGradient id="aGround" cx="50%" cy="0%" r="70%"><stop offset="0" stop-color="#2a6a52"/><stop offset="1" stop-color="#061510"/></radialGradient>
+    <linearGradient id="aMist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9f5e0" stop-opacity="0"/><stop offset=".6" stop-color="#c9f5e0" stop-opacity=".16"/><stop offset="1" stop-color="#c9f5e0" stop-opacity="0"/></linearGradient></defs>`;
+  for (let i = 0; i < 70; i++) s += `<circle cx="${rnd() * 1280}" cy="${rnd() * 380}" r="${.5 + rnd() * 1.3}" fill="#fff3cf" opacity="${.3 + rnd() * .6}"/>`;
+  if (!svg.classList.contains('dim')) s += `<circle cx="640" cy="170" r="300" fill="url(#aMoonH)"/>`;
+  s += `<ellipse cx="640" cy="720" rx="760" ry="200" fill="url(#aGround)"/>`;
+  let far = '', near = '';
+  for (let x = -20; x < 1300; x += 34 + rnd() * 24) { const edge = Math.abs(x - 640) / 640; far += P(pine(x, 520 + rnd() * 30, 160 + edge * 260 + rnd() * 80, 70 + rnd() * 40, 5)); }
+  for (const side of [-1, 1]) for (let k = 0; k < 6; k++) { const x = 640 + side * (520 + k * 80 + rnd() * 40); near += P(pine(x, 820, 520 + rnd() * 200 - k * 10, 170 + rnd() * 60, 7)); }
+  s += `<g fill="url(#aFar)">${far}</g><rect x="0" y="430" width="1280" height="200" fill="url(#aMist)"/><g fill="url(#aNear)">${near}</g>`;
+  for (let i = 0; i < 26; i++) s += `<circle cx="${150 + rnd() * 980}" cy="${380 + rnd() * 330}" r="${1.5 + rnd() * 2.5}" fill="#ffe9a0" opacity="${.5 + rnd() * .5}" style="filter:drop-shadow(0 0 5px #ffe9a0)"/>`;
+  svg.innerHTML = s;
+});
+
+// ---- B: paper hills and pines in layers, a paper sun / moon
+document.querySelectorAll('.scene-b').forEach(svg => {
+  seed = 5; const rise = svg.classList.contains('sunrise');
+  const layers = [
+    { y: 430, amp: 40, c: '#e7a493', trees: 0 }, { y: 500, amp: 50, c: '#b9817f', trees: 10, th: 130, tc: '#9b6a74' },
+    { y: 570, amp: 45, c: '#6f8f7c', trees: 9, th: 190, tc: '#5c7f6e' }, { y: 650, amp: 40, c: '#3f7f6e', trees: 7, th: 260, tc: '#2f6a5a' },
+    { y: 730, amp: 30, c: '#2c5a4e', trees: 5, th: 340, tc: '#244c42' }];
+  let s = '';
+  // sun: on the title it sits low behind the hills; on the build it has climbed 54 % of its arc
+  const ang = Math.PI * (1 - .54), sx = rise ? 640 + 310 * Math.cos(ang) : 1000, sy = rise ? 520 - 300 * Math.sin(ang) : 360;
+  s += `<circle cx="${sx}" cy="${sy}" r="${rise ? 110 : 80}" fill="#fff0d0" class="paper" style="filter:drop-shadow(0 0 30px #fff0d0aa)"/>`;
+  if (rise) s += `<path d="M330 520 A 310 300 0 0 1 950 520" fill="none" stroke="#fff6e6" stroke-width="3" stroke-dasharray="6 10" opacity=".7"/>`;
+  if (!rise) for (const [cx, cy, w] of [[200, 130, 150], [880, 90, 120], [1120, 190, 110]]) s += `<path class="paper" d="M${cx - w / 2} ${cy} q${w * .15} -${w * .25} ${w * .32} -${w * .1} q${w * .12} -${w * .3} ${w * .36} -${w * .08} q${w * .2} -${w * .05} ${w * .32} ${w * .18}Z" fill="#fff6e6" opacity=".9"/>`;
+  for (const L of layers) {
+    let d = `M0 800 L0 ${L.y}`; for (let x = 0; x <= 1280; x += 160) d += ` Q${x + 80} ${L.y - L.amp * (rnd() - .3)} ${x + 160} ${L.y + (rnd() - .5) * L.amp * .6}`;
+    d += ' L1280 800Z';
+    let t = ''; for (let i = 0; i < L.trees; i++) { const x = rnd() * 1280; if (!rise && x < 640 && L.th > 200) continue; t += P(pine(x, L.y + 10, L.th * (.7 + rnd() * .5), L.th * .45, 4)); }
+    s += `<g class="paper"><g fill="${L.tc}">${t}</g><path d="${d}" fill="${L.c}"/></g>`;
+  }
+  svg.innerHTML = s;
+});
+
+// ---- C: gold filigree corners and a few stars on plum
+document.querySelectorAll('.scene-c').forEach(svg => {
+  seed = 3; let s = '';
+  for (let i = 0; i < 60; i++) s += `<circle cx="${rnd() * 1280}" cy="${rnd() * 740}" r="${.5 + rnd()}" fill="#ffe9c0" opacity="${.2 + rnd() * .5}"/>`;
+  const corner = `<g fill="none" stroke="#c9a25a" stroke-width="1.6" opacity=".55"><path d="M30 200V60a30 30 0 0 1 30-30h140"/><path d="M46 160V76a30 30 0 0 1 30-30h84"/><path d="M60 60c40 0 60 20 60 60M60 60c0 40 20 60 60 60" /><circle cx="60" cy="60" r="6" fill="#c9a25a"/></g>`;
+  s += corner + `<g transform="translate(1280 0) scale(-1 1)">${corner}</g>`;
+  s += `<circle cx="640" cy="1180" r="640" fill="none" stroke="#c9a25a" stroke-width="1.2" opacity=".35"/><circle cx="640" cy="1180" r="600" fill="none" stroke="#c9a25a" stroke-width="1" stroke-dasharray="2 8" opacity=".4"/>`;
+  svg.innerHTML = s;
+});
+const cards = document.querySelector('.c .cards');
+if (cards) {
+  const C = [['IV', 'Your dump', 'i-book'], ['III', 'Settings', 'i-set'], ['I', 'Play', 'i-play'], ['II', 'Mods', 'i-mods'], ['V', 'Quit', 'i-door']];
+  C.forEach(([rn, nm, ic], i) => { const k = i - 2, on = k === 0;
+    const el = document.createElement('div'); el.className = 'card' + (on ? ' on' : '');
+    el.style.left = (640 - 85) + 'px'; el.style.top = (on ? 318 : 350) + 'px';
+    el.style.transformOrigin = on ? '50% 50%' : '50% 900px';
+    el.style.transform = on ? 'scale(1.12)' : `rotate(${k * 13}deg)`; el.style.zIndex = on ? 5 : 3 - Math.abs(k);
+    el.innerHTML = `<div class="rn">${rn}</div><svg class="ic"><use href="#${ic}"/></svg><div class="nm">${nm}</div>`;
+    cards.appendChild(el); });
+}
+const candles = document.querySelector('.c .candles');
+if (candles) {
+  [['Read the dump', '0:12', 'done', 120], ['Lift the code', '2:48', 'done', 105], ['Compile', '1,284 of 2,960', 'run', 140], ['Link', '', 'wait', 150], ['Shaders', '', 'wait', 150]].forEach(([nm, sm, st, h]) => {
+    const lit = st !== 'wait';
+    candles.insertAdjacentHTML('beforeend', `<div class="cnd ${st}"><svg viewBox="0 0 70 200">
+      ${lit ? `<ellipse cx="35" cy="${200 - h - 24}" rx="${st === 'run' ? 26 : 18}" ry="${st === 'run' ? 34 : 26}" fill="#ffd98a" opacity=".25" style="filter:blur(6px)"/>
+      <path d="M35 ${200 - h - 40} C44 ${200 - h - 24} 42 ${200 - h - 10} 35 ${200 - h - 6} C28 ${200 - h - 10} 26 ${200 - h - 24} 35 ${200 - h - 40}Z" fill="#ffe9a0" style="filter:drop-shadow(0 0 8px #ffd98a)"/>` : ''}
+      <path d="M35 ${200 - h - 6}V${200 - h}" stroke="#2a1a10" stroke-width="2"/>
+      <rect x="20" y="${200 - h}" width="30" height="${h}" rx="3" fill="${lit ? '#f3e2c0' : '#b8a68a'}"/>
+      <path d="M20 ${200 - h + 4} q4 14 8 4 q3 20 7 6" fill="${lit ? '#f3e2c0' : '#b8a68a'}" stroke="#d9c4a2" stroke-width=".8"/>
+    </svg><div class="nm">${nm}</div><small>${sm || '&nbsp;'}</small></div>`);
+  });
+}
+
+const q = new URLSearchParams(location.search), alt = q.get('alt'), scr = q.get('screen');
+if (alt || scr) { document.body.classList.add('single');
+  document.querySelectorAll('.screen').forEach(s => { if ((alt && s.dataset.alt !== alt) || (scr && s.dataset.screen !== scr)) s.remove(); }); }
+</script>
+</body>
+</html>
