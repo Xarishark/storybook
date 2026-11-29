@@ -1,4 +1,4 @@
-/* [witchtime] PC settings menu: a panel drawn by the runtime over the game, for the keys of graphics.ini.
+/* [storybook] PC settings menu: a panel drawn by the runtime over the game, for the keys of graphics.ini.
  *
  * Open: F1 on the keyboard, or Start + Select (Plus + Minus) on player 1's controller; seen at the game's own pad reads
  * (pcmenu_gate, nnhid.c), so nothing runs while it is closed but one key and one mask test per read. While it is open:
@@ -22,8 +22,8 @@
  * runtime/art the same way; opaque, the whole window: the launcher's look (launcher/ui/launcher.rcss). The same drawing
  * makes the first-start screen (draw_prep) for nvn_vk_draw.c.
  * Some rows are not graphics.ini's: button_prompts, swap_confirm and layout, of controllers.ini.
- * Test aids: WT_PCMENU_SHOT=<folder> (nvn_vk_pcmenu.c), WT_PCMENU_OPEN=<seconds> opens it that long after the first pad
- * read (for scripted runs without keys), WT_PCMENU_LOG=1 logs each input step. */
+ * Test aids: SB_PCMENU_SHOT=<folder> (nvn_vk_pcmenu.c), SB_PCMENU_OPEN=<seconds> opens it that long after the first pad
+ * read (for scripted runs without keys), SB_PCMENU_LOG=1 logs each input step. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,16 +80,16 @@ typedef struct {
 static const Row k_rows[] = {
     {"window", "Display mode", "Windowed: a window of the size below. Borderless and fullscreen cover the monitor the window is on.", NULL, "windowed", A_WINDOW, 0,
      {"windowed", "borderless", "fullscreen"}, {"Windowed", "Borderless", "Fullscreen"}, 0, 0},
-    {"size", "Window size", "The window's size in windowed mode. The game is drawn at the internal resolution and shown at this size.", "WT_WINDOW", NULL, A_SIZE, 0,
+    {"size", "Window size", "The window's size in windowed mode. The game is drawn at the internal resolution and shown at this size.", "SB_WINDOW", NULL, A_SIZE, 0,
      {"1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160"}, {"1280 \xC3\x97 720", "1600 \xC3\x97 900", "1920 \xC3\x97 1080", "2560 \xC3\x97 1440", "3840 \xC3\x97 2160"}, 0, 0},
-    {"vsync", "Vertical sync", "Auto: locked to a multiple of the target rate, else the program's own clock. Off: no waiting, tearing allowed. On: the swapchain's FIFO.", "WT_VK_PRESENT", "auto", A_VSYNC, 0,
+    {"vsync", "Vertical sync", "Auto: locked to a multiple of the target rate, else the program's own clock. Off: no waiting, tearing allowed. On: the swapchain's FIFO.", "SB_VK_PRESENT", "auto", A_VSYNC, 0,
      {"auto", "display", "clock", "off", "on", "mailbox"}, {"Auto", "Display", "Clock", "Off", "On", "Mailbox"}, 0, 0},
-    {"frame_rate", "Frame rate", "Target frame rate (60 to 960 fps; any integer can be set in graphics.ini). Applies at the next start.", "WT_FRAME_RATE", "60", A_RESTART, 0,
+    {"frame_rate", "Frame rate", "Target frame rate (60 to 960 fps; any integer can be set in graphics.ini). Applies at the next start.", "SB_FRAME_RATE", "60", A_RESTART, 0,
      {"60", "90", "120", "144", "165", "180", "240", "360", "480", "720", "960"},
      {"60 fps", "90 fps", "120 fps", "144 fps", "165 fps", "180 fps", "240 fps", "360 fps", "480 fps", "720 fps", "960 fps"}, 0, 0},
-    {"cutscene_fps", "Cutscene frame rate", "30 fps as on the console, or 60 fps when frame rate is 60. Above 60 fps cutscenes match the target frame rate.", "WT_CUTSCENE_FPS", "30", A_CUT, 0,
+    {"cutscene_fps", "Cutscene frame rate", "30 fps as on the console, or 60 fps when frame rate is 60. Above 60 fps cutscenes match the target frame rate.", "SB_CUTSCENE_FPS", "30", A_CUT, 0,
      {"30", "60"}, {"30 fps", "60 fps"}, 0, 0},
-    {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "WT_VK_SCALE", "1.0", A_SCALE, 0,
+    {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
      {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
     {"hdr", "HDR", "Auto: HDR output while the desktop's HDR is on for this monitor. The scene's lights go above white, up to HDR peak; menus and the HUD stay at white.", NULL, "auto", A_LIVE, 0,
@@ -192,7 +192,7 @@ static int g_cap = -1, g_cap_armed;                        /* row index currentl
 static ULONGLONG g_cap_t;
 static char g_status[96];                                  /* transient confirmation note under the rows */
 static int g_fam, g_letter;                                /* the button names of the hints */
-/* the environment as the program started (gfx_options sets WT_CUTSCENE_FPS itself, later) */
+/* the environment as the program started (gfx_options sets SB_CUTSCENE_FPS itself, later) */
 __attribute__((constructor)) static void pcmenu_env(void) {
     for (int i = 0; i < NROW; i++) g_env_set[i] = k_rows[i].env && getenv(k_rows[i].env) != NULL;
 }
@@ -264,8 +264,8 @@ static void menu_init(void) {                              /* the first opening:
         }
         int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_MENU_SWAP || r->apply == A_LAYOUT ||
                    r->apply == A_MCAM || r->apply == A_MSENS || r->apply == A_MINV || gfx_ini_get(r->key, v, sizeof v);
-        if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* WT_WINDOW included */
-        else if (!strcmp(r->key, "frame_rate")) snprintf(v, sizeof v, "%d", o->frame_rate);      /* WT_FRAME_RATE and 60..960 clamp included */
+        if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* SB_WINDOW included */
+        else if (!strcmp(r->key, "frame_rate")) snprintf(v, sizeof v, "%d", o->frame_rate);      /* SB_FRAME_RATE and 60..960 clamp included */
         else if (r->apply == A_CUT) snprintf(v, sizeof v, "%d", o->cutscene_fps == 60 ? 60 : 30);
         else if (r->apply == A_PROMPTS) snprintf(v, sizeof v, "%s", nnpad_prompts_setting());
         else if (r->apply == A_MENU_SWAP) snprintf(v, sizeof v, "%s", nnpad_menu_swap_setting());
@@ -1511,7 +1511,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
 }
 static void menu_open(const char *why) {
     if (InterlockedExchange(&g_open, 1)) return;
-    if (g_log < 0) g_log = getenv("WT_PCMENU_LOG") && atoi(getenv("WT_PCMENU_LOG"));
+    if (g_log < 0) g_log = getenv("SB_PCMENU_LOG") && atoi(getenv("SB_PCMENU_LOG"));
     AcquireSRWLockExclusive(&g_lock);
     if (!g_f_ui.data && !fonts_init()) { ReleaseSRWLockExclusive(&g_lock); InterlockedExchange(&g_open, 0); printf("pcmenu: the font cannot be read\n"); return; }
     if (!g_inited) menu_init();
@@ -1536,8 +1536,8 @@ int pcmenu_gate(uint32_t id, uint64_t buttons) {
     if (g_open) return 1;
     if (id == 0) {
         int f1 = nnhid_menu_key(VK_F1), combo = (buttons & 0xc00) == 0xc00;      /* Start + Select (the game uses L3 and R3) */
-        if (test < 0) { const char *e = getenv("WT_PCMENU_OPEN"); test = e ? atoi(e) : 0; t0 = GetTickCount64(); }
-        if (test > 0 && GetTickCount64() - t0 >= (ULONGLONG)test * 1000) { test = 0; menu_open("WT_PCMENU_OPEN"); return 1; }
+        if (test < 0) { const char *e = getenv("SB_PCMENU_OPEN"); test = e ? atoi(e) : 0; t0 = GetTickCount64(); }
+        if (test > 0 && GetTickCount64() - t0 >= (ULONGLONG)test * 1000) { test = 0; menu_open("SB_PCMENU_OPEN"); return 1; }
         if ((f1 || combo) && !prev && !(g_release & 1)) { prev = 1; menu_open(f1 ? "F1" : "Start + Select"); return 1; }
         prev = f1 || combo;
         if (prev && (g_release & 1)) return 1;             /* the F1 that closed it is still down */

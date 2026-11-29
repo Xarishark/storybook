@@ -1,4 +1,4 @@
-# Frame counters that move by the game time due above 60 fps (tools/wtbuild/src/lifter/fps.rs patch_op):
+# Frame counters that move by the game time due above 60 fps (tools/sbbuild/src/lifter/fps.rs patch_op):
 # <store address, hex> <what it counts>. A game that lists any defines fps_ci / fps_cf / fps_fs in runtime/game_shim_eh.c.
 #
 # Time-node hit-stop tick (f_710146f2d0, same engine subsystem as B3 0x7100c1f798):

@@ -90,7 +90,7 @@ bool file_exists(const std::string& path)
 
 std::vector<std::string> build_command(const std::string& repo, const std::string& command)
 {
-	for (const std::string& exe : {repo + "/build/wtbuild" WT_EXE, repo + "/tools/wtbuild/target/release/wtbuild" WT_EXE})
+	for (const std::string& exe : {repo + "/build/sbbuild" SB_EXE, repo + "/tools/sbbuild/target/release/sbbuild" SB_EXE})
 		if (is_program(exe))
 			return {exe, command, "--repo", repo};
 	return {};

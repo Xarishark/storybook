@@ -22,10 +22,10 @@ An unofficial static recompilation of **Bayonetta Origins: Cereza and the Lost D
 - Rust (`cargo`), `clang`, `lld`
 - SDL3, Vulkan headers, `glslang`, FFmpeg, OpenGL development libraries
 
-### 1. Build `wtbuild`
+### 1. Build `sbbuild`
 
 ```bash
-cargo build --release --manifest-path tools/wtbuild/Cargo.toml
+cargo build --release --manifest-path tools/sbbuild/Cargo.toml
 ```
 
 ### 2. Run setup
@@ -34,25 +34,25 @@ Pass either your own `.xci` / `.nsp` file directly (with your console's `prod.ke
 
 ```bash
 # Directly from an XCI/NSP + prod.keys
-tools/wtbuild/target/release/wtbuild setup --dump "/path/to/Bayonetta Origins Cereza and the Lost Demon.xci" --keys /path/to/prod.keys
+tools/sbbuild/target/release/sbbuild setup --dump "/path/to/Bayonetta Origins Cereza and the Lost Demon.xci" --keys /path/to/prod.keys
 
 # Or from an extracted dump folder
-tools/wtbuild/target/release/wtbuild setup --dump dump
+tools/sbbuild/target/release/sbbuild setup --dump dump
 ```
 
 ### 3. Run the game
 
 ```bash
 mkdir -p build/run && cd build/run
-WT_ROMFS=../../targets/romfs ../witch-time-game ../../targets/exefs/main.elf
+SB_ROMFS=../../targets/romfs ../storybook-game ../../targets/exefs/main.elf
 ```
 
 ## Layout
 
 | Folder | What |
 |---|---|
-| `games/storybook/` | Game-specific configuration: dump verification (`wtbuild/mod.rs`), SDK lift roots (`lifter/`), and runtime hooks (`runtime/`) |
-| `tools/wtbuild/` | Rust build tool: Switch XCI/NSP extraction, dump verification, NSO-to-ELF conversion, AArch64-to-C lifter, compiler and linker |
+| `games/storybook/` | Game-specific configuration: dump verification (`sbbuild/mod.rs`), SDK lift roots (`lifter/`), and runtime hooks (`runtime/`) |
+| `tools/sbbuild/` | Rust build tool: Switch XCI/NSP extraction, dump verification, NSO-to-ELF conversion, AArch64-to-C lifter, compiler and linker |
 | `runtime/` | Host system layer (`nn::*` services, NVN on Vulkan / OpenGL, audio, input, PC settings panel) |
 | `launcher/` | Desktop launcher (C++17, SDL3, RmlUi) |
 | `tests/`, `tools/lifter-check/` | Shared runtime and lifter regression tests |

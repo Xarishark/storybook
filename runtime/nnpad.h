@@ -18,7 +18,7 @@ typedef struct {
 int  nnpad_button_prompts(void);                /* [Recomps#1] [general] button_prompts: 1 switch, 2 playstation, 3 xbox, 4 keyboard (auto resolved) */
 void nnpad_prompts_used(int keyboard);          /* player 1 used a pad (0) or the keyboard / mouse (1): button_prompts = auto follows */
 int  nnpad_prompts_by_letter(void);             /* [Recomps#1] finding 148: player 1's face buttons by printed letter (A = the bottom button) */
-int  nnpad_menu_swapped(void);                  /* [witchtime] [general] swap_confirm, for the device in use: menus confirm with B, back with A */
+int  nnpad_menu_swapped(void);                  /* [storybook] [general] swap_confirm, for the device in use: menus confirm with B, back with A */
 const char *nnpad_prompts_setting(void);
 int  nnpad_prompts_set(const char *val);
 const char *nnpad_menu_swap_setting(void);
@@ -66,7 +66,7 @@ int  nnpad_pad_bind(int game_btn, int phys_btn, int swap_conflict); /* binds gam
 int  nnpad_pad_reset(void);                      /* resets all 16 controller buttons to identity and persists [controller] */
 unsigned nnpad_bindings_gen(void);               /* monotonic counter bumped whenever keyboard or controller bindings change */
 
-int  nnpad_tool(int argc, char **argv);          /* --pad-test / --pad-map <n> / WT_PAD_TEST: returns the exit code, or -1 if this is no tool request */
+int  nnpad_tool(int argc, char **argv);          /* --pad-test / --pad-map <n> / SB_PAD_TEST: returns the exit code, or -1 if this is no tool request */
 
 /* self-test hooks implemented by nnhid.c (they call the handlers the game calls) */
 typedef struct {

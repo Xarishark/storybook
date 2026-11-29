@@ -1,6 +1,6 @@
 # The lifter (GPL-3.0, from ssbu-recomp)
 
-The lifter lives in `tools/wtbuild/src/lifter` (`mod.rs`: one instruction to C; `eh.rs`: the whole-program lift with
+The lifter lives in `tools/sbbuild/src/lifter` (`mod.rs`: one instruction to C; `eh.rs`: the whole-program lift with
 landing-pad resume entries; `fps.rs`: the frame-counter sites, new). It is a Rust port of ssbu-recomp's `recomp.py` and
 `recomp_eh.py`, copied from https://github.com/Denkishi/ssbu-recomp `tools/lifter/` at commit `3a96916` (2026-10-16)
 through B2recomp, with the changes below; it writes byte for byte the C those wrote. The Python copies were removed from
@@ -8,7 +8,7 @@ this folder on 2026-11-02. License: GPL-3.0 (`LICENSE`).
 
 This folder now holds the lifter's inputs and its licence: `sdklift_install.txt` (imports whose host handler is
 replaced by SDK code lifted from the player's sdk), `sdklift_roots.txt` (the sdk functions to lift) and `LICENSE`.
-`wtbuild setup` runs the lift (step `lift`); `wtbuild lift <main.elf> <outdir>` runs it on its own.
+`sbbuild setup` runs the lift (step `lift`); `sbbuild lift <main.elf> <outdir>` runs it on its own.
 
 The change list below is the record of what was changed from upstream, with the names the files had then.
 
@@ -25,10 +25,10 @@ Further changes (2026-10-15):
 - `recomp_eh.py`: every `.eh_frame` FDE start is a function entry; generated files include `rt_ext.h`.
 - `test_ext.py` (new; since replaced by `tools/lifter-check`): decoder + semantics check of the added forms against Unicorn.
 
-## Witch Time changes (2026-10-23)
+## Storybook changes (2026-10-23)
 - `recomp.py`: layout (`TEXT_SIZE`, `RELA`, `JMPREL`, `SYMTAB`, `STRTAB`) read from the ELF's first PT_LOAD and DYNAMIC
   (`_layout`), so the same lifter runs on Bayonetta 3's main.
-- `recomp.py` + `rt_ext.h`, marked `[witchtime]`: the AdvSIMD forms B3's main uses and B2's did not: `{s,u}{max,min}`,
+- `recomp.py` + `rt_ext.h`, marked `[storybook]`: the AdvSIMD forms B3's main uses and B2's did not: `{s,u}{max,min}`,
   `{s,u}{r,q}shl` by register, `{s,u}q{add,sub}`, `mla`/`mls`, `addp` (vector and scalar), `{s,u}{addl,addw,subl,subw}{2}`,
   `addv`/`{s,u}{max,min}v`/`{s,u}addlv`, `frint{n,m,p,z,a}`, `fcvta{s,u}`, `{s,u}addlp`/`{s,u}adalp`, `{s,u}sra`,
   `{r}shrn{2}`, `orr`/`bic` (vector, immediate), integer `mul`/`mla`/`mls`/`sq{r}dmulh` by element, one-lane
@@ -39,13 +39,13 @@ Further changes (2026-10-15):
   developer's dump: 200 words, 4,000 cases, 0 failures.
 
 ## Rust port (2026-10-27; the Python removed 2026-11-02)
-- `recomp.py` -> `tools/wtbuild/src/lifter/mod.rs`, `recomp_eh.py` -> `tools/wtbuild/src/lifter/eh.rs`, the same C byte
-  for byte (checked against the Python, then pinned by golden tests: `tools/wtbuild/README.md`, "Regression tests").
+- `recomp.py` -> `tools/sbbuild/src/lifter/mod.rs`, `recomp_eh.py` -> `tools/sbbuild/src/lifter/eh.rs`, the same C byte
+  for byte (checked against the Python, then pinned by golden tests: `tools/sbbuild/README.md`, "Regression tests").
   Without `regcache.py` (B2recomp's optional register cache, off in every build).
-- Witch Time changes the lift carries besides those above (marked `[witchtime]` in `eh.rs`; some made in `recomp_eh.py` first):
+- Storybook changes the lift carries besides those above (marked `[storybook]` in `eh.rs`; some made in `recomp_eh.py` first):
   host overrides (`eh.rs` `HOST_OVERRIDES`: direct calls of chosen game functions go to `games/standin/runtime/game_shim_eh.c`), the
   Options-row patches (`options_row_patches`), the UI size sites of the aspect ratios (`UI_SIZE_SITES`) and, new in
   Rust, the frame-counter sites (`fps.rs`, `games/standin/lifter/fps_counters.txt`).
 - `test_ext.py` and `test_b3.py` -> `tools/lifter-check`, which runs words of both kinds of forms through the shipped
-  lifter (`wtbuild lift-words`), Unicorn and C. It finds `sq{r}dmulh` by element wrong when both 32-bit lanes are
+  lifter (`sbbuild lift-words`), Unicorn and C. It finds `sq{r}dmulh` by element wrong when both 32-bit lanes are
   INT32_MIN (`v_ielem` in `runtime/rt_ext.h`; open).

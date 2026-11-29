@@ -1,4 +1,4 @@
-# roots for the sdk lift (tools/wtbuild/src/sdklift.rs), written for nnSdk 13.3.2: names a main imports. B2's roots for SDK 3.6.0
+# roots for the sdk lift (tools/sbbuild/src/sdklift.rs), written for nnSdk 13.3.2: names a main imports. B2's roots for SDK 3.6.0
 # (NVN texture-storage functions and the GM200 HAL by address, nn::mem::NumberLineAllocator) are not carried over: B3's main
 # imports no NumberLineAllocator; the NVN ones are found by name below (`nvn`, `vmethod`: no addresses in this file).
 
@@ -9,7 +9,7 @@ div
 _ZN2nn3hid23GetSixAxisSensorHandlesEPNS0_19SixAxisSensorHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE
 _ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE
 
-# [witchtime] pure SDK code B3 imports that the runtime has no handler for
+# [storybook] pure SDK code B3 imports that the runtime has no handler for
 _ZN2nn4util30ConvertStringUtf16NativeToUtf8EPciPKti
 _ZN2nn4util30ConvertStringUtf8ToUtf16NativeEPtiPKci
 _ZN2nn4util43GetLengthOfConvertedStringUtf16NativeToUtf8EPiPKti
@@ -17,7 +17,7 @@ _ZN2nn4lmem13CreateExpHeapEPvmi
 _ZN2nn4lmem13FreeToExpHeapEPNS0_6detail8HeapHeadEPv
 _ZN2nn4lmem19AllocateFromExpHeapEPNS0_6detail8HeapHeadEm
 
-# [witchtime] reached at boot (static constructors, nnMain's input setup): pure SDK code. The Vibration node constructors
+# [storybook] reached at boot (static constructors, nnMain's input setup): pure SDK code. The Vibration node constructors
 # lock the SDK's node list (host SdkMutexType, b3_imports.c); their svc is the contended-lock path (traps if reached).
 _ZN2nn3hid14VibrationMixerC1Ev
 _ZN2nn3hid14VibrationMixerD1Ev
@@ -35,9 +35,9 @@ _ZN2nn3hid23VibrationNodeConnectionD1Ev
 _ZN2nn7friends12UserPresence5ClearEv
 _ZN2nn2os21SdkRecursiveMutexType10InitializeEv
 
-# [witchtime] NVN texture storage rules (runtime/nvn_sdk.c), by name from the sdk's proc table (tools/wtbuild/src/nvn_procs.rs, `wtbuild nvn-procs`), and the
+# [storybook] NVN texture storage rules (runtime/nvn_sdk.c), by name from the sdk's proc table (tools/sbbuild/src/nvn_procs.rs, `sbbuild nvn-procs`), and the
 # GPU memory-kind chooser they end in: NvRmGpuDeviceChooseKind -> NvRmNvgpuDevice +0x30 (the HAL object) -> the GM200 HAL's
-# kind method +0x90 and the methods it calls (Witch Time's docs/RE_NOTES.md section 6).
+# kind method +0x90 and the methods it calls (Storybook's docs/RE_NOTES.md section 6).
 nvn nvnTextureBuilderGetStorageSize
 nvn nvnTextureBuilderGetStorageAlignment
 nvn nvnTextureBuilderGetStorageClass
@@ -64,12 +64,12 @@ vmethod N8nvrm_gpu33NvRmGpu_HwHalFunctions_GM200_BaseE 140 HalGM200_vt_140
 vmethod N8nvrm_gpu33NvRmGpu_HwHalFunctions_GM200_BaseE 148 HalGM200_vt_148
 vmethod N8nvrm_gpu33NvRmGpu_HwHalFunctions_GM200_BaseE 160 HalGM200_vt_160
 
-# [witchtime] the SDK's own lock (it needs the kernel's thread handles and ArbitrateLock) goes to the runtime's handler
+# [storybook] the SDK's own lock (it needs the kernel's thread handles and ArbitrateLock) goes to the runtime's handler
 # even when main does not import it: program 1 (the picture book) does not, and its lifted hid code locks one early
 cut _ZN2nn2os12SdkMutexType4LockEv
 cut _ZN2nn2os12SdkMutexType6UnlockEv
 
-# [witchtime] libc++ that program 1 (the picture book) imports from the sdk (Bayonetta 3 has its own copy): pure code
+# [storybook] libc++ that program 1 (the picture book) imports from the sdk (Bayonetta 3 has its own copy): pure code
 _ZNKSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE7compareEmmPKcm
 _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6appendEPKc
 _ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKc

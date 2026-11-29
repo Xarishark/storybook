@@ -3,7 +3,7 @@
 	<title>Storybook</title>
 	<link type="text/rcss" href="launcher.rcss"/>
 </head>
-<body data-model="wt">
+<body data-model="sb">
 
 <!-- ======================================================================= title menu -->
 <div class="screen title" data-if="screen == 'title'" data-class-leaving="leaving">

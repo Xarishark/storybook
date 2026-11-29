@@ -15,7 +15,7 @@ struct Paths {
 std::string ini_get(const std::string& file, const std::string& section, const std::string& key, const std::string& def);
 bool ini_set(const std::string& file, const std::string& section, const std::string& key, const std::string& value);
 
-// build/setup_state.json, as the build (wtbuild setup) leaves it
+// build/setup_state.json, as the build (sbbuild setup) leaves it
 struct SetupState {
 	std::string dump;                  // the dump folder or package an earlier run used
 	std::string keys;                  // prod.keys path an earlier run used
@@ -31,12 +31,12 @@ struct ModEntry {
 	bool code = true;                   // patches code (a change rebuilds); false: data files only, read at start
 	bool data = false;                  // also holds data files (romfs)
 };
-// wtbuild mods-tree: the mods the build would use. error: what went wrong, or empty.
+// sbbuild mods-tree: the mods the build would use. error: what went wrong, or empty.
 std::vector<ModEntry> list_mods(const Paths& paths, const std::string& mods_dir, std::string& error);
 
 bool file_exists(const std::string& path);
-// The build tool and the arguments before a command's own: wtbuild (tools/wtbuild; the release ships it in build/).
+// The build tool and the arguments before a command's own: sbbuild (tools/sbbuild; the release ships it in build/).
 // Empty in a checkout where it was never built: NO_BUILD_TOOL is what to tell the player. command: "setup", "mods-tree"...
 std::vector<std::string> build_command(const std::string& repo, const std::string& command);
-#define NO_BUILD_TOOL "The build tool is not built. In this folder, run: cargo build --release --manifest-path tools/wtbuild/Cargo.toml"
+#define NO_BUILD_TOOL "The build tool is not built. In this folder, run: cargo build --release --manifest-path tools/sbbuild/Cargo.toml"
 std::string run_capture(const std::vector<std::string>& argv, const std::string& cwd, int* exit_code);

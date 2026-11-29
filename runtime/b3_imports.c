@@ -1,4 +1,4 @@
-/* [witchtime] Imports of Bayonetta 3's main (nnSdk 13.3.2) that B2recomp's runtime had no handler for, reached at boot.
+/* [storybook] Imports of Bayonetta 3's main (nnSdk 13.3.2) that B2recomp's runtime had no handler for, reached at boot.
  * Registered by boot.c after r2_imports.c (later registrations replace earlier ones). Each one says what it models;
  * the "no-op" ones are services whose answer cannot change what a PC build does (notifications, recording, mouse). */
 #include <stdio.h>
@@ -143,23 +143,23 @@ static void oe_GetPerformanceMode(Ctx *c) {
  * mode if the program draws differently by the answer */
 static void oe_GetPerformanceConfiguration(Ctx *c) { RET(0x00020003u); }
 
-/* [witchtime] the program switch (issue 115): the picture book on Bayonetta 3's shelf runs program 1 of the application
+/* [storybook] the program switch (issue 115): the picture book on Bayonetta 3's shelf runs program 1 of the application
  * (the Bayonetta Origins prologue), which runs program 0 again at its end. nn::oe::ExecuteProgram(index, param, size)
  * ends this program on the console and starts the other one, which gets param from TryPopLaunchParameter. Here it
- * writes the switch file (<userdata>/program_switch.bin, or WT_PROGRAM_SWITCH) and ends the process with exit code
- * PROGRAM_SWITCH_EXIT; the launcher then starts program <index> (launcher/src/game_host.cpp). The file: "WTPS", the
+ * writes the switch file (<userdata>/program_switch.bin, or SB_PROGRAM_SWITCH) and ends the process with exit code
+ * PROGRAM_SWITCH_EXIT; the launcher then starts program <index> (launcher/src/game_host.cpp). The file: "SBPS", the
  * program index (u32), the size (u32), the parameter. The program started reads it once and deletes it. */
 #define PROGRAM_SWITCH_EXIT 86
 #define PROGRAM_SWITCH_MAX 0x10000
 static void switch_path(char *p, size_t n) {
-    const char *e = getenv("WT_PROGRAM_SWITCH"), *u = getenv("WT_USERDATA");
+    const char *e = getenv("SB_PROGRAM_SWITCH"), *u = getenv("SB_USERDATA");
     if (e && e[0]) snprintf(p, n, "%s", e);
     else snprintf(p, n, "%s/program_switch.bin", u && u[0] ? u : "../userdata");
 }
 static uint8_t g_launch[PROGRAM_SWITCH_MAX];
 static int g_launch_size = -1;                           /* -1: this start did not come from a program switch */
 static volatile LONG g_launch_read;
-/* boot.c, before the game runs: the parameter a program switch left for this program (WT_PROGRAM = its index, 0 if
+/* boot.c, before the game runs: the parameter a program switch left for this program (SB_PROGRAM = its index, 0 if
  * unset), taken out of the file so a later plain start does not see it */
 void program_switch_take(void) {
     char p[1024];
@@ -167,9 +167,9 @@ void program_switch_take(void) {
     FILE *f = fopen(p, "rb");
     if (!f) return;
     uint8_t h[12];
-    const char *pe = getenv("WT_PROGRAM");
+    const char *pe = getenv("SB_PROGRAM");
     uint32_t want = pe ? (uint32_t)atoi(pe) : 0, index, size;
-    if (fread(h, 1, 12, f) == 12 && !memcmp(h, "WTPS", 4) && (memcpy(&index, h + 4, 4), memcpy(&size, h + 8, 4), index == want)
+    if (fread(h, 1, 12, f) == 12 && !memcmp(h, "SBPS", 4) && (memcpy(&index, h + 4, 4), memcpy(&size, h + 8, 4), index == want)
         && size <= PROGRAM_SWITCH_MAX && fread(g_launch, 1, size, f) == size) {
         g_launch_size = (int)size;
         printf("program switch: started as program %u with a %u-byte launch parameter\n", index, size);
@@ -191,7 +191,7 @@ static void oe_ExecuteProgram(Ctx *c) {
     uint32_t index = (uint32_t)A0, size = (uint32_t)(A2 < PROGRAM_SWITCH_MAX ? A2 : PROGRAM_SWITCH_MAX);
     switch_path(p, sizeof p);
     FILE *f = fopen(p, "wb");
-    int ok = f && fwrite("WTPS", 1, 4, f) == 4 && fwrite(&index, 4, 1, f) == 1 && fwrite(&size, 4, 1, f) == 1
+    int ok = f && fwrite("SBPS", 1, 4, f) == 4 && fwrite(&index, 4, 1, f) == 1 && fwrite(&size, 4, 1, f) == 1
              && fwrite((const void *)(uintptr_t)A1, 1, size, f) == size;
     if (f && fclose(f)) ok = 0;
     printf("\nprogram switch: ExecuteProgram(%u, %u bytes) %s %s\n", index, size, ok ? "written to" : "COULD NOT BE WRITTEN to", p);
@@ -201,7 +201,7 @@ static void oe_ExecuteProgram(Ctx *c) {
 /* nn::hid::GetMouseState(MouseState *): no mouse on the console side (the PC mouse drives the camera through nnpad);
  * samplingNumber, x, y, deltas, wheel, buttons, attributes all 0 = not connected. */
 static void hid_GetMouseState(Ctx *c) { memset((void *)(uintptr_t)A0, 0, 40); }
-/* [witchtime] program 1 (the picture book). GetTouchScreenStates<1>(TouchScreenState<1> *, int count): one state with no
+/* [storybook] program 1 (the picture book). GetTouchScreenStates<1>(TouchScreenState<1> *, int count): one state with no
  * touch (samplingNumber 0, count 0, the touch record zero; 0x38 bytes) = nobody touches the screen. */
 static void hid_GetTouchScreenStates1(Ctx *c) { if ((int)A1 < 1) { RET(0); return; } memset((void *)(uintptr_t)A0, 0, 0x38); RET(1); }
 /* GetVibrationDeviceInfo(VibrationDeviceInfo *, handle): {type 1 = linear resonant actuator, position} as a Pro
@@ -242,7 +242,7 @@ static void cxx_sleep_for(Ctx *c) {
 
 /* __nnmusl_init_dso: main's DT_INIT (musl _init) hands nnmusl the module's layout, linker symbols in x0..x7 and on the
  * stack, all of them relocated (a plain number such as an alignment arrives as image base + number). Read from B3's
- * main (Witch Time's docs/RE_NOTES.md, "TLS"): x0 = image base, x2 = .tdata start, x3 = .tdata end, x4 = base + TLS alignment,
+ * main (Storybook's docs/RE_NOTES.md, "TLS"): x0 = image base, x2 = .tdata start, x3 = .tdata end, x4 = base + TLS alignment,
  * x7 = end of the TLS block (.tbss end). The block sits at thread pointer + 16 rounded up to the alignment (AArch64
  * TLS variant 1, 16-byte TCB): main reads tpidr_el0 + 16 .. + 0x68 with local-exec offsets. Answer 1: _init then
  * skips its own init_array loop (boot.c runs the constructors). */

@@ -1,12 +1,12 @@
-//! The lifter's semantic check (developers): words lifted by the shipped lifter (`wtbuild lift-words`) run in Unicorn
+//! The lifter's semantic check (developers): words lifted by the shipped lifter (`sbbuild lift-words`) run in Unicorn
 //! and, as the lifted statement, in a generated C program built on the real runtime helpers (-I runtime); all 32 V
 //! registers, X0..X30, SP and a 256-byte buffer must come out the same. Replaces lifter/test_ext.py and
 //! lifter/test_b3.py, which checked the Python lifter. Never part of a release: Unicorn is GPL-2.0.
 //!
-//!   lifter-check [--main <main.elf> | --synthetic N] [--all-simd] [--trials N] [--seed N] [--keep] [--wtbuild <path>]
+//!   lifter-check [--main <main.elf> | --synthetic N] [--all-simd] [--trials N] [--seed N] [--keep] [--sbbuild <path>]
 //!
 //! --main (default targets/exefs/main.elf): every word of the player's .text in one of test_ext's FORMS, and every
-//! AdvSIMD word whose statement uses a [witchtime] form of test_b3 (b3_form) or that is a one-lane / replicate
+//! AdvSIMD word whose statement uses a [storybook] form of test_b3 (b3_form) or that is a one-lane / replicate
 //! ld2-4 / st2-4. --synthetic N: N random words of FORMS that Unicorn's A57 accepts (no dump needed). A selected word
 //! that lifts to UNIMPL or to the wrong helper fails. A stlxp runs twice: with no exclusive monitor (it fails) and after
 //! an LDXP from its base (it stores). --all-simd (with --main): every FP / SIMD word that translates, not only those forms
@@ -54,7 +54,7 @@ const FORMS: [(u32, u32, &str, &str); 17] = [
     (0xBF3FFC00, 0x0E212800, "xtn", "v_xtn("),            // XTN{2}
 ];
 
-/// test_b3.py's [witchtime] AdvSIMD helpers
+/// test_b3.py's [storybook] AdvSIMD helpers
 const B3_HELPERS: [&str; 10] = [
     "v_i3x",
     "v_addp",
@@ -81,7 +81,7 @@ fn form(w: u32) -> Option<usize> {
         .filter(|&i| FORMS[i].1 & 0x1F800000 != 0x0F000000 || w >> 19 & 0xf != 0)
 }
 
-/// a statement of test_b3.py's NEW: a [witchtime] helper, orr / bic (vector, immediate) or scalar addp
+/// a statement of test_b3.py's NEW: a [storybook] helper, orr / bic (vector, immediate) or scalar addp
 fn b3_form(s: &str) -> bool {
     B3_HELPERS.iter().any(|h| s.contains(h))
         || s.match_indices("c->v[").any(|(i, _)| {
@@ -97,7 +97,7 @@ fn is_simd(w: u32) -> bool {
     w >> 25 & 7 == 7 || matches!(w >> 24 & 0x3f, 0x0c | 0x0d)
 }
 
-/// one-lane / replicate structure load-store with 2..4 registers (the [witchtime] part of the ldN decoder)
+/// one-lane / replicate structure load-store with 2..4 registers (the [storybook] part of the ldN decoder)
 fn lane_ldst(w: u32) -> bool {
     w >> 24 & 0xbf == 0x0d && (w >> 21 & 1 != 0 || w >> 13 & 1 != 0)
 }
@@ -254,7 +254,7 @@ impl Emu<'_> {
     }
 }
 
-/// .text and .plt: the first PT_LOAD's file size (wtbuild's lifter::layout)
+/// .text and .plt: the first PT_LOAD's file size (sbbuild's lifter::layout)
 fn text_size(img: &[u8]) -> usize {
     let rd = |o: usize, n: usize| {
         img.get(o..o + n)
@@ -273,17 +273,17 @@ fn text_size(img: &[u8]) -> usize {
         .unwrap_or_else(|| die("ELF without PT_LOAD"))
 }
 
-/// `wtbuild lift-words`, at BASE + 0x1000000 in a function BASE..end as both Python checks lifted
-fn lift(wtbuild: &Path, words: &[u32], end: u64) -> Vec<String> {
-    let mut child = Command::new(wtbuild)
+/// `sbbuild lift-words`, at BASE + 0x1000000 in a function BASE..end as both Python checks lifted
+fn lift(sbbuild: &Path, words: &[u32], end: u64) -> Vec<String> {
+    let mut child = Command::new(sbbuild)
         .arg("lift-words")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap_or_else(|e| {
             die(format!(
-                "{}: {} (cargo build --release --manifest-path tools/wtbuild/Cargo.toml)",
-                wtbuild.display(),
+                "{}: {} (cargo build --release --manifest-path tools/sbbuild/Cargo.toml)",
+                sbbuild.display(),
                 e
             ))
         });
@@ -428,17 +428,17 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--main" | "--synthetic" | "--trials" | "--seed" | "--wtbuild" if i + 1 < args.len() => i += 2,
+            "--main" | "--synthetic" | "--trials" | "--seed" | "--sbbuild" if i + 1 < args.len() => i += 2,
             "--keep" | "--all-simd" => i += 1,
-            _ => die("usage: lifter-check [--main <main.elf> | --synthetic N] [--all-simd] [--trials N] [--seed N] [--keep] [--wtbuild <path>]"),
+            _ => die("usage: lifter-check [--main <main.elf> | --synthetic N] [--all-simd] [--trials N] [--seed N] [--keep] [--sbbuild <path>]"),
         }
     }
     let opt = |k: &str| args.iter().position(|a| a == k).map(|i| args[i + 1].as_str());
     let num = |k: &str, d: u64| opt(k).map_or(d, |s| s.parse().unwrap_or_else(|_| die(format!("{} {}: not a number", k, s))));
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
-    let wtbuild = opt("--wtbuild").map(PathBuf::from).unwrap_or_else(|| {
-        repo.join("tools/wtbuild/target/release")
-            .join(format!("wtbuild{}", std::env::consts::EXE_SUFFIX))
+    let sbbuild = opt("--sbbuild").map(PathBuf::from).unwrap_or_else(|| {
+        repo.join("tools/sbbuild/target/release")
+            .join(format!("sbbuild{}", std::env::consts::EXE_SUFFIX))
     });
     let trials = num("--trials", 300);
     let mut rng = Rng(num("--seed", 1));
@@ -457,7 +457,7 @@ fn main() {
         let n = n.parse().unwrap_or_else(|_| die(format!("--synthetic {}: not a number", n)));
         let ws = synthetic(n, &mut rng, &mut emu);
         end = BASE + 0x2000000;
-        for (w, s) in ws.iter().zip(lift(&wtbuild, &ws, end)) {
+        for (w, s) in ws.iter().zip(lift(&sbbuild, &ws, end)) {
             let f = FORMS[form(*w).unwrap()];
             if s.contains(f.3) {
                 names.push(f.2);
@@ -476,7 +476,7 @@ fn main() {
         let ws: BTreeSet<u32> = text.chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap())).collect();
         let ws: Vec<u32> = ws.into_iter().filter(|&w| form(w).is_some() || is_simd(w)).collect();
         end = BASE + size as u64;
-        for (w, s) in ws.iter().copied().zip(lift(&wtbuild, &ws, end)) {
+        for (w, s) in ws.iter().copied().zip(lift(&sbbuild, &ws, end)) {
             let name = match form(w) {
                 Some(f) if !s.contains(FORMS[f].3) => {
                     fails.push(format!("{:08x} {} lifts to: {}", w, FORMS[f].2, s));
@@ -487,7 +487,7 @@ fn main() {
                     fails.push(format!("{:08x} ldN / stN lane lifts to: {}", w, s));
                     continue;
                 }
-                None if !s.starts_with("UNIMPL") && (b3_form(&s) || lane_ldst(w)) => "[witchtime] AdvSIMD",
+                None if !s.starts_with("UNIMPL") && (b3_form(&s) || lane_ldst(w)) => "[storybook] AdvSIMD",
                 None if all_simd && !s.starts_with("UNIMPL") => "other FP / SIMD",
                 None => continue,
             };
@@ -497,7 +497,7 @@ fn main() {
     }
     // (word, its code slot, statement): a stlxp also after an LDXP, so that it stores (CLREX alone makes it fail)
     let stlxp: Vec<u32> = words.iter().filter(|(w, _)| form(*w) == Some(7)).map(|(w, _)| ldxp_for(*w)).collect();
-    let mut pre = stlxp.iter().zip(lift(&wtbuild, &stlxp, end));
+    let mut pre = stlxp.iter().zip(lift(&sbbuild, &stlxp, end));
     let mut cases: Vec<(u32, u64, String)> = vec![];
     for (w, s) in words {
         cases.push((w, emu.place(NOP, w), s.clone()));

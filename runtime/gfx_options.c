@@ -1,10 +1,10 @@
 /* Track O (options), first set (track V session 4): config\graphics.ini.
  *
- * Path: WT_GRAPHICS_CONFIG=<file> when set; else graphics.ini beside the file WT_CONFIG names (WT_CONFIG is the
+ * Path: SB_GRAPHICS_CONFIG=<file> when set; else graphics.ini beside the file SB_CONFIG names (SB_CONFIG is the
  * path of controllers.ini, nnpad_sdl.c); else <exe folder>\..\config\graphics.ini. Written with the defaults and their
  * documentation when it does not exist, brought up to a new version's by gfx_ini_refresh when it does.
  * Read ONCE at start (the window, the device and the swapchain are made from it).
- * Environment switches of the test scripts (WT_RENDERER, WT_VK_DEVICE, WT_VK_PRESENT) win over the file.
+ * Environment switches of the test scripts (SB_RENDERER, SB_VK_DEVICE, SB_VK_PRESENT) win over the file.
  * The controllers.ini reader of nnpad_sdl.c is built around its device sections and is not reusable here: this file has
  * its own 30-line reader (key = value, ';' or '#' comments, section headers ignored). */
 #include <windows.h>
@@ -77,7 +77,7 @@ static const char *const k_default_ini =
 "\r\n"
 "; resolution_scale = 1.0\r\n"
 /* PR #8 (stephenjayakar): the range goes above 1.0 (supersampling); capped at 2.0 there (review 2026-10-16), strong GPUs only */
-/* [witchtime] Bayonetta 3's sizes (1600x900) and the measurements of 2026-10-25 (Witch Time's docs/STATUS.md, "Resolution scale") */
+/* [storybook] Bayonetta 3's sizes (1600x900) and the measurements of 2026-10-25 (Storybook's docs/STATUS.md, "Resolution scale") */
 ";   Internal resolution scale, 0.25 to 3.0 (Vulkan only; OpenGL ignores it). 1.0 = the game's own size. For a game that\r\n"
 ";   renders at 1600x900: 1.2 = 1920x1080, 1.6 = 2560x1440, 2.4 = 3840x2160 (4K): drawn larger, shown at the window's\r\n"
 ";   size (width / height above). Measured on an RX 9070 XT (2026-10-25): 59.6-59.9 fps in a fight at every one of\r\n"
@@ -94,7 +94,7 @@ static const char *const k_default_ini =
 "; shader_prepare = first_run | background | off      (Vulkan)\r\n"
 ";   Every shader of the game (shader.dat and the effect shaders, about 8,000 stages) is compiled ahead into ..\\cache\\vk.\r\n"
 ";   first_run: the first start on a GPU / driver shows PREPARING SHADERS NN % until it is done (once; ~20 s on 16 threads);\r\n"
-";   background or off: no screen, prepared while the game runs at low priority (WT_VK_PREP=0 skips it).\r\n"
+";   background or off: no screen, prepared while the game runs at low priority (SB_VK_PREP=0 skips it).\r\n"
 "shader_prepare = first_run\r\n"
 "\r\n"
 "; profile = custom | low\r\n"
@@ -204,7 +204,7 @@ static void trim(char *s) {
     if (b != s) memmove(s, b, strlen(b) + 1);
 }
 static void opt_path(char *out) {
-    const char *e = getenv("WT_GRAPHICS_CONFIG"), *c = getenv("WT_CONFIG");
+    const char *e = getenv("SB_GRAPHICS_CONFIG"), *c = getenv("SB_CONFIG");
     char tmp[MAX_PATH], exe[MAX_PATH];
     if (e && e[0]) { snprintf(out, MAX_PATH, "%s", e); return; }
     if (c && c[0]) {
@@ -215,27 +215,27 @@ static void opt_path(char *out) {
         return;
     }
     GetModuleFileNameA(NULL, exe, MAX_PATH);
-    char *s = strrchr(exe, '\\'), *s2 = strrchr(exe, '/');      /* [witchtime] '/' on Linux: build/witch-time-game/../config was not a folder, the file was never read */
+    char *s = strrchr(exe, '\\'), *s2 = strrchr(exe, '/');      /* [storybook] '/' on Linux: build/storybook-game/../config was not a folder, the file was never read */
     if (s2 > s) s = s2;
     if (s) *s = 0;
     snprintf(tmp, sizeof tmp, "%s\\..\\config\\graphics.ini", exe);
     if (!_fullpath(out, tmp, MAX_PATH)) snprintf(out, MAX_PATH, "%s", tmp);
 }
-static int upscaler_of(const char *v) {      /* [witchtime] issue 118: GfxOptions.upscaler; an unknown value is off */
+static int upscaler_of(const char *v) {      /* [storybook] issue 118: GfxOptions.upscaler; an unknown value is off */
     static const char *const k[] = {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance"};
     for (int i = 1; i < 6; i++) if (!_stricmp(v, k[i])) return i;
     return 0;
 }
 static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     (void)once; (void)ctx;
-    GfxOptions *o = arg ? (GfxOptions *)arg : &g_opt;      /* [witchtime] arg: gfx_option_set reads the file again into a copy */
+    GfxOptions *o = arg ? (GfxOptions *)arg : &g_opt;      /* [storybook] arg: gfx_option_set reads the file again into a copy */
     int written = 0, unknown = 0;
     memset(o, 0, sizeof *o);
     o->bc7_textures = 1;                       /* #54: a graphics.ini from before the key */
-    o->aniso = 16; o->texture_lod_bias = -1.0f;      /* [witchtime] fixed at the sharpest since 2026-11-10: no keys, no menu rows (profile = low and WT_TEXTURE_LOD_BIAS still change them) */
+    o->aniso = 16; o->texture_lod_bias = -1.0f;      /* [storybook] fixed at the sharpest since 2026-11-10: no keys, no menu rows (profile = low and SB_TEXTURE_LOD_BIAS still change them) */
     o->width = 1280; o->height = 720; o->scale = 1.0f; o->present = 5;      /* vsync = auto when the key is missing (track V session 14) */
     opt_path(o->path);
-    if (!arg && !getenv("WT_GRAPHICS_CONFIG") && !getenv("WT_CONFIG")) gfx_ini_refresh(o->path);      /* [witchtime] a test's file stays as it is */
+    if (!arg && !getenv("SB_GRAPHICS_CONFIG") && !getenv("SB_CONFIG")) gfx_ini_refresh(o->path);      /* [storybook] a test's file stays as it is */
     FILE *f = fopen(o->path, "rb");
     if (!f) {
         char b[MAX_PATH];
@@ -259,14 +259,14 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
         else if (!_stricmp(key, "gpu")) { if (_stricmp(val, "auto")) snprintf(o->gpu, sizeof o->gpu, "%s", val); }
         else if (!_stricmp(key, "console_mode")) o->handheld = !_stricmp(val, "handheld");
         else if (!_stricmp(key, "resolution_scale")) { float v = (float)atof(val); if (v > 0) o->scale = v; }
-        else if (!_stricmp(key, "anisotropic_filtering") || !_stricmp(key, "texture_lod_bias")) { }      /* [witchtime] keys of older files: not used any more */
+        else if (!_stricmp(key, "anisotropic_filtering") || !_stricmp(key, "texture_lod_bias")) { }      /* [storybook] keys of older files: not used any more */
         else if (!_stricmp(key, "frame_time_overlay")) o->overlay = !_stricmp(val, "on") || !strcmp(val, "1");
         else if (!_stricmp(key, "profile")) o->profile = !_stricmp(val, "low");
         else if (!_stricmp(key, "shader_wait")) o->shader_skip = !_stricmp(val, "skip");
         else if (!_stricmp(key, "latency")) g_gfx_latency = !_stricmp(val, "lowest") ? 2 : !_stricmp(val, "low") ? 1 : 0;      /* track L1 (display.c latency_mode) */
-        else if (!_stricmp(key, "model_lod")) o->model_lod_high = !_stricmp(val, "highest");      /* [witchtime] issue 86 */
-        else if (!_stricmp(key, "film_grain")) o->no_film_grain = !_stricmp(val, "off");      /* [witchtime] issue 86 */
-        else if (!_stricmp(key, "upscaler")) o->upscaler = upscaler_of(val);      /* [witchtime] issue 118 */
+        else if (!_stricmp(key, "model_lod")) o->model_lod_high = !_stricmp(val, "highest");      /* [storybook] issue 86 */
+        else if (!_stricmp(key, "film_grain")) o->no_film_grain = !_stricmp(val, "off");      /* [storybook] issue 86 */
+        else if (!_stricmp(key, "upscaler")) o->upscaler = upscaler_of(val);      /* [storybook] issue 118 */
         else if (!_stricmp(key, "aspect")) o->aspect_stretch = !_stricmp(val, "stretch");      /* [Recomps#1] */
         else if (!_stricmp(key, "shader_prepare")) o->shader_prepare = !_stricmp(val, "background") ? 1 : !_stricmp(val, "off") ? 2 : 0;
         else if (!_stricmp(key, "frame_rate")) { int v = atoi(val); o->frame_rate = v < 60 ? 60 : v > 960 ? 960 : v; }      /* [Recomps#1] arbitrary 60 .. 960 fps */
@@ -274,58 +274,58 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
         else if (!_stricmp(key, "hdr_format")) o->hdr_scrgb = !_stricmp(val, "scrgb");
         else if (!_stricmp(key, "hdr_paper_white")) { float v = (float)atof(val); o->hdr_paper_white = v >= 80.0f && v <= 1000.0f ? v : 0.0f; }      /* auto, or a value out of range */
         else if (!_stricmp(key, "hdr_gamma")) o->hdr_srgb = !_stricmp(val, "srgb");
-        else if (!_stricmp(key, "hdr_peak")) { float v = (float)atof(val); o->hdr_peak = v >= 80.0f && v <= 10000.0f ? v : 0.0f; }      /* [witchtime] auto, or a value out of range */
-        else if (!_stricmp(key, "cutscene_fps")) o->cutscene_fps = atoi(val) == 60 ? 60 : 30;      /* [witchtime] */
+        else if (!_stricmp(key, "hdr_peak")) { float v = (float)atof(val); o->hdr_peak = v >= 80.0f && v <= 10000.0f ? v : 0.0f; }      /* [storybook] auto, or a value out of range */
+        else if (!_stricmp(key, "cutscene_fps")) o->cutscene_fps = atoi(val) == 60 ? 60 : 30;      /* [storybook] */
         else if (!_stricmp(key, "bc7_textures")) o->bc7_textures = !_stricmp(val, "on");      /* #54 */
-        else if (!_stricmp(key, "hud_area")) o->hud_centre = !strcmp(val, "16:9");      /* [witchtime] */
-        else if (!_stricmp(key, "aspect_ratio")) { float a, b; int n = sscanf(val, "%f:%f", &a, &b); o->aspect_ratio = !_stricmp(val, "auto") ? -1.0f : n == 2 && b > 0 ? a / b : n == 1 ? a : 0.0f; }      /* [witchtime] */
+        else if (!_stricmp(key, "hud_area")) o->hud_centre = !strcmp(val, "16:9");      /* [storybook] */
+        else if (!_stricmp(key, "aspect_ratio")) { float a, b; int n = sscanf(val, "%f:%f", &a, &b); o->aspect_ratio = !_stricmp(val, "auto") ? -1.0f : n == 2 && b > 0 ? a / b : n == 1 ? a : 0.0f; }      /* [storybook] */
         else unknown++;
     }
     if (f) fclose(f);
     if (!o->frame_rate) o->frame_rate = 60;
-    {   /* WT_FRAME_RATE wins over graphics.ini (60 .. 960) */
-        const char *e = getenv("WT_FRAME_RATE");
+    {   /* SB_FRAME_RATE wins over graphics.ini (60 .. 960) */
+        const char *e = getenv("SB_FRAME_RATE");
         if (e && e[0]) { int v = atoi(e); o->frame_rate = v < 60 ? 60 : v > 960 ? 960 : v; }
     }
-    if (getenv("WT_UPSCALER")) o->upscaler = upscaler_of(getenv("WT_UPSCALER"));      /* [witchtime] issue 118 */
-    {   /* [witchtime] the mip bias: -1, or WT_TEXTURE_LOD_BIAS (-3 .. 3) */
-        const char *e = getenv("WT_TEXTURE_LOD_BIAS");
+    if (getenv("SB_UPSCALER")) o->upscaler = upscaler_of(getenv("SB_UPSCALER"));      /* [storybook] issue 118 */
+    {   /* [storybook] the mip bias: -1, or SB_TEXTURE_LOD_BIAS (-3 .. 3) */
+        const char *e = getenv("SB_TEXTURE_LOD_BIAS");
         if (e) o->texture_lod_bias = (float)atof(e);
         if (o->texture_lod_bias < -3.0f) o->texture_lod_bias = -3.0f;
         if (o->texture_lod_bias > 3.0f) o->texture_lod_bias = 3.0f;
-        if (o->texture_lod_bias != 0.0f) printf("graphics options: texture_lod_bias=%.2f (%s): added to the mip level of every texture sampler that uses mip maps\n", o->texture_lod_bias, e ? "WT_TEXTURE_LOD_BIAS" : "graphics.ini");
+        if (o->texture_lod_bias != 0.0f) printf("graphics options: texture_lod_bias=%.2f (%s): added to the mip level of every texture sampler that uses mip maps\n", o->texture_lod_bias, e ? "SB_TEXTURE_LOD_BIAS" : "graphics.ini");
     }
-    {   /* [witchtime] WT_WINDOW=<w>x<h> wins over width / height (window size in the desktop's units, as the keys) */
-        const char *e = getenv("WT_WINDOW"); int w, h;
+    {   /* [storybook] SB_WINDOW=<w>x<h> wins over width / height (window size in the desktop's units, as the keys) */
+        const char *e = getenv("SB_WINDOW"); int w, h;
         if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 180 && w <= 16384 && h <= 16384) { o->width = w; o->height = h; }
     }
-    if (!getenv("WT_MODEL_LOD")) _putenv_s("WT_MODEL_LOD", o->model_lod_high ? "highest" : "game");      /* [witchtime] read by the game library */
-    else o->model_lod_high = !_stricmp(getenv("WT_MODEL_LOD"), "highest");
-    {   /* [witchtime] cutscene_fps: the game library (game_shim_eh.c) reads WT_CUTSCENE_FPS; a set variable (test runs) wins */
-        const char *e = getenv("WT_CUTSCENE_FPS");
+    if (!getenv("SB_MODEL_LOD")) _putenv_s("SB_MODEL_LOD", o->model_lod_high ? "highest" : "game");      /* [storybook] read by the game library */
+    else o->model_lod_high = !_stricmp(getenv("SB_MODEL_LOD"), "highest");
+    {   /* [storybook] cutscene_fps: the game library (game_shim_eh.c) reads SB_CUTSCENE_FPS; a set variable (test runs) wins */
+        const char *e = getenv("SB_CUTSCENE_FPS");
         if (e) o->cutscene_fps = atoi(e) == 60 ? 60 : 30;
-        else { if (!o->cutscene_fps) o->cutscene_fps = 30; _putenv_s("WT_CUTSCENE_FPS", o->cutscene_fps == 60 ? "60" : "30"); }
-        printf("graphics options: cutscene_fps=%d (%s)%s\n", o->cutscene_fps, e ? "WT_CUTSCENE_FPS" : "graphics.ini",
+        else { if (!o->cutscene_fps) o->cutscene_fps = 30; _putenv_s("SB_CUTSCENE_FPS", o->cutscene_fps == 60 ? "60" : "30"); }
+        printf("graphics options: cutscene_fps=%d (%s)%s\n", o->cutscene_fps, e ? "SB_CUTSCENE_FPS" : "graphics.ini",
                o->cutscene_fps == 60 ? ": the title, menus and cutscenes run at 60 (the game's 60 fps mode; movies keep their own rate)" : ": the title, menus and cutscenes at 30, as on the console");
     }
-    /* [witchtime] aspect_ratio: the game library and the renderer read RECOMPS_ASPECT; a set variable (test runs) wins */
+    /* [storybook] aspect_ratio: the game library and the renderer read RECOMPS_ASPECT; a set variable (test runs) wins */
     if (o->aspect_ratio != -1.0f && (!(o->aspect_ratio >= 0.25f && o->aspect_ratio <= 8.0f) || fabsf(o->aspect_ratio - 16.0f / 9.0f) < 0.001f)) o->aspect_ratio = 0.0f;
     if (o->aspect_ratio > 0.0f && !getenv("RECOMPS_ASPECT")) { char n[32]; snprintf(n, sizeof n, "%.6f", o->aspect_ratio); _putenv_s("RECOMPS_ASPECT", n); }
     if (o->hud_centre && !getenv("RECOMPS_HUD_CENTRE")) _putenv_s("RECOMPS_HUD_CENTRE", "1");
-    if (getenv("RECOMPS_ASPECT")) printf("graphics options: aspect_ratio %s (the game's screen width / height; experimental, Witch Time's docs/STATUS.md \"Aspect ratios\")\n", getenv("RECOMPS_ASPECT"));
+    if (getenv("RECOMPS_ASPECT")) printf("graphics options: aspect_ratio %s (the game's screen width / height; experimental, Storybook's docs/STATUS.md \"Aspect ratios\")\n", getenv("RECOMPS_ASPECT"));
     /* [Recomps#1] frame_rate (60 .. 960): hand target rate to game_shim_eh.c (RECOMPS_TARGET_FPS) and above 60 switch on
      * the game library's uncapped real-time clock (RECOMPS_UNCAP=1). Set variables (test runs) win. */
     {
         char n[16]; snprintf(n, sizeof n, "%d", o->frame_rate);
         if (!getenv("RECOMPS_TARGET_FPS")) _putenv_s("RECOMPS_TARGET_FPS", n);
         if (o->frame_rate > 60 && !getenv("RECOMPS_UNCAP")) {
-            const char *pe = getenv("WT_PACE_120");      /* [Recomps#1] runtime paces at frame_rate (gfx_pace_rate below) */
+            const char *pe = getenv("SB_PACE_120");      /* [Recomps#1] runtime paces at frame_rate (gfx_pace_rate below) */
             int paced = !(pe && !atoi(pe));
             _putenv_s("RECOMPS_UNCAP", "1");
             if (!getenv("RECOMPS_UNCAP_FPS")) _putenv_s("RECOMPS_UNCAP_FPS", paced ? "0" : n);
             printf("graphics options: frame_rate=%d (%s): the game's clock measures real time, %s %d fps\n", o->frame_rate,
-                   getenv("WT_FRAME_RATE") && getenv("WT_FRAME_RATE")[0] ? "WT_FRAME_RATE" : "graphics.ini",
-                   paced ? "paced on a steady tick of" : "uncapped (WT_PACE_120=0), not paced at", o->frame_rate);
+                   getenv("SB_FRAME_RATE") && getenv("SB_FRAME_RATE")[0] ? "SB_FRAME_RATE" : "graphics.ini",
+                   paced ? "paced on a steady tick of" : "uncapped (SB_PACE_120=0), not paced at", o->frame_rate);
         }
     }
     if (o->profile == 1) {       /* the low-end profile wins over the three keys it sets, wherever they stand in the file (values: O1_options.md, session 9) */
@@ -354,18 +354,18 @@ const GfxOptions *gfx_options(void) {
  * millisecond of jitter in the game's logic and our replay reached the screen (on a 238 Hz panel 10-20 % of the frames
  * were not shown for two refreshes, against 1 % at 60). Now display.c paces at frame_rate as it does at 60: the game is
  * released on a tick (the display's vblank when the refresh is k x frame_rate, else our own clock) and its picture is
- * held for the next tick. WT_PACE_120=0: the lifted limiter and pictures as soon as ready, as before. */
+ * held for the next tick. SB_PACE_120=0: the lifted limiter and pictures as soon as ready, as before. */
 int gfx_pace_rate(void) {
     static int r = -1;
     if (r < 0) {
         const GfxOptions *o = gfx_options();
-        const char *e = getenv("WT_PACE_120"), *u = getenv("RECOMPS_UNCAP_FPS");
+        const char *e = getenv("SB_PACE_120"), *u = getenv("RECOMPS_UNCAP_FPS");
         r = o->frame_rate > 60 && !(e && !atoi(e)) && u && !atoi(u) ? o->frame_rate : 60;      /* a test's own limiter rate (RECOMPS_UNCAP_FPS) keeps the old way */
     }
     return r;
 }
 
-/* [witchtime] The PC settings menu (pcmenu.c) changes graphics.ini while the game runs. gfx_ini_get reads one key as the reader
+/* [storybook] The PC settings menu (pcmenu.c) changes graphics.ini while the game runs. gfx_ini_get reads one key as the reader
  * above sees it (the last line with the key wins); gfx_option_set rewrites the value of every line with that key and keeps
  * everything else of the file byte for byte (comments, unknown keys, line endings), appends the key when it is missing,
  * writes through a temporary file, then reads the file again into a copy and takes over the keys that apply live. */
@@ -409,7 +409,7 @@ static char *ini_read_all(const char *path, size_t *len) {
     fclose(f);
     return b;
 }
-/* [witchtime] aspect_ratio = auto: the game's screen takes the window's shape (its client size in pixels; borderless and
+/* [storybook] aspect_ratio = auto: the game's screen takes the window's shape (its client size in pixels; borderless and
  * fullscreen: the monitor's), told before the game starts (display.c, before g_ready). 16:9 within 1 % stays the game's own. */
 void gfx_aspect_window(int w, int h) {
     if (gfx_options()->aspect_ratio != -1.0f || getenv("RECOMPS_ASPECT") || w <= 0 || h <= 0) return;
@@ -432,7 +432,7 @@ static int ini_write(const char *path, const char *s, size_t n) {
     size_t w = fwrite(s, 1, n, f);
     return !fclose(f) && w == n;
 }
-/* [witchtime] An update leaves config/ alone (launcher/src/update.cpp), and it is the old launcher that installs it, so the new
+/* [storybook] An update leaves config/ alone (launcher/src/update.cpp), and it is the old launcher that installs it, so the new
  * version's text arrives here: when a comment or a key of the defaults is missing from the file, the file becomes the defaults
  * with the player's values (filling in a key changes nothing: the reader's default for a missing key is the same), then the
  * keys the defaults do not have. Its line endings stay; the old file goes to <file>.bak first. A file that has every line is
@@ -497,8 +497,8 @@ int gfx_option_set(const char *key, const char *val) {
     if (!done) fprintf(f, "%s%s = %s%s", len && b[len - 1] != '\n' ? (crlf ? "\r\n" : "\n") : "", key, val, crlf ? "\r\n" : "\n");
     free(b);
     if (fclose(f) || !MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) { DeleteFileA(tmp); printf("graphics options: %s = %s NOT written to %s\n", key, val, path); return 0; }
-    if (!_stricmp(key, "model_lod")) _putenv_s("WT_MODEL_LOD", val);
-    if (!_stricmp(key, "cutscene_fps")) _putenv_s("WT_CUTSCENE_FPS", val);      /* the reader takes the variable it set itself at start */
+    if (!_stricmp(key, "model_lod")) _putenv_s("SB_MODEL_LOD", val);
+    if (!_stricmp(key, "cutscene_fps")) _putenv_s("SB_CUTSCENE_FPS", val);      /* the reader takes the variable it set itself at start */
     GfxOptions t;
     opt_load(NULL, &t, NULL);
     /* the keys that apply while the game runs (each is acted on by pcmenu.c); a key added later that applies live: one line here */
@@ -506,7 +506,7 @@ int gfx_option_set(const char *key, const char *val) {
     g_opt.present = t.present; g_opt.aniso = t.aniso; g_opt.aspect_stretch = t.aspect_stretch; g_opt.cutscene_fps = t.cutscene_fps;
     g_opt.texture_lod_bias = t.texture_lod_bias; g_opt.scale = t.scale; g_opt.hud_centre = t.hud_centre;
     g_opt.model_lod_high = t.model_lod_high; g_opt.no_film_grain = t.no_film_grain; g_opt.upscaler = t.upscaler;
-    g_opt.hdr = t.hdr; g_opt.hdr_scrgb = t.hdr_scrgb; g_opt.hdr_paper_white = t.hdr_paper_white; g_opt.hdr_peak = t.hdr_peak; g_opt.hdr_srgb = t.hdr_srgb;      /* [witchtime] nvn_vk_draw.c reads them at every present */
+    g_opt.hdr = t.hdr; g_opt.hdr_scrgb = t.hdr_scrgb; g_opt.hdr_paper_white = t.hdr_paper_white; g_opt.hdr_peak = t.hdr_peak; g_opt.hdr_srgb = t.hdr_srgb;      /* [storybook] nvn_vk_draw.c reads them at every present */
     printf("graphics options: %s = %s written to %s\n", key, val, path);
     fflush(stdout);
     return 1;

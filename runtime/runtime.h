@@ -46,7 +46,7 @@ void guest_svc(Ctx *c, uint32_t number);
     static inline void wr##bits(uint64_t a, uint##bits##_t v) { memcpy((void *)(uintptr_t)a, &v, sizeof v); }
 DEF_MEM(8) DEF_MEM(16) DEF_MEM(32) DEF_MEM(64)
 
-/* [witchtime] The guest's ordering instructions: LDAR / LDAXR (rda), STLR (wrl), DMB / DSB (host_dmb). An x86-64 host
+/* [storybook] The guest's ordering instructions: LDAR / LDAXR (rda), STLR (wrl), DMB / DSB (host_dmb). An x86-64 host
  * keeps its loads and stores in order by itself, which the PC build always relied on (plain accesses, no fence: the
  * same machine code as before); an AArch64 host does not, so there they are its own acquire / release accesses and
  * barrier (without them the game's lock-free queues, e.g. its audio engine's, see each other's writes out of order).

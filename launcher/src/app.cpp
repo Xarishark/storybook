@@ -365,7 +365,7 @@ bool App::create_ui()
 void App::bind_model()
 {
 	prompts_read();
-	Rml::DataModelConstructor c = ctx->CreateDataModel("wt");
+	Rml::DataModelConstructor c = ctx->CreateDataModel("sb");
 	if (auto h = c.RegisterStruct<CheckRow>())
 	{
 		h.RegisterMember("text", &CheckRow::text);
@@ -508,7 +508,7 @@ void App::bind_model()
 	c.BindEventCallback("switch_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { switch_textures(); });
 	c.BindEventCallback("remove_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { remove_textures(); });
 	c.BindEventCallback("create_shortcut", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-		std::string top = paths.repo + "/" LAUNCHER_NAME WT_EXE, said;
+		std::string top = paths.repo + "/" LAUNCHER_NAME SB_EXE, said;
 		const char* desktop = SDL_GetUserFolder(SDL_FOLDER_DESKTOP);
 		create_shortcut(desktop ? desktop : "", is_program(top) ? top : paths.self, paths.ui + "/img/icon.png", &said);
 		shortcut_note = said;
@@ -1066,7 +1066,7 @@ void App::refresh_title()
 		file_exists(paths.repo + "/targets/exefs/main.elf");
 	std::string built_version;
 	std::getline(std::ifstream(paths.build + "/" BUILT_VERSION), built_version);
-	stale = built && std::strcmp(WT_VERSION, "dev build") != 0 && built_version != WT_VERSION;
+	stale = built && std::strcmp(SB_VERSION, "dev build") != 0 && built_version != SB_VERSION;
 	status_bad = false;
 	std::string tag, message;
 	const update::State us = update::state(tag, message);
@@ -1101,7 +1101,7 @@ void App::refresh_title()
 	else if (stale)
 	{
 		status_title = "UPDATED";
-		status_line = "Now " WT_VERSION ". Rebuild before you play.";
+		status_line = "Now " SB_VERSION ". Rebuild before you play.";
 	}
 	else if (returned_code > 0)
 	{
@@ -1130,8 +1130,8 @@ void App::refresh_title()
 	for (const ModEntry& m : list_mods(paths, st.mods_dir.empty() ? paths.mods : st.mods_dir, mods_err))
 		mods_on_count += m.on;
 
-	footer_info = std::string(APP_NAME " " WT_VERSION " · unofficial · built from your own copy");
-	version = WT_VERSION;
+	footer_info = std::string(APP_NAME " " SB_VERSION " · unofficial · built from your own copy");
+	version = SB_VERSION;
 
 	menu.clear();
 	if (built)
@@ -1676,14 +1676,14 @@ void App::tick()
 				after |= l.find("FAILED") != std::string::npos;
 			}
 			for (const std::string& l : runner.lines)
-				if (const size_t at = l.find("wtbuild: "); build_error.empty() && at != std::string::npos)
+				if (const size_t at = l.find("sbbuild: "); build_error.empty() && at != std::string::npos)
 					build_error = l.substr(at + 9);
 			if (build_error.empty())
 				build_error = !built_game ? "The texture conversion was stopped."
 					: runner.failed.empty() ? "The build was stopped." : "The " + runner.failed + " step failed; see build/logs.";
 		}
 		else if (built_game)
-			std::ofstream(paths.build + "/" BUILT_VERSION, std::ios::binary) << WT_VERSION;
+			std::ofstream(paths.build + "/" BUILT_VERSION, std::ios::binary) << SB_VERSION;
 		else
 			for (const std::string& l : runner.lines)
 				if (const size_t at = l.find("warning: "); at != std::string::npos)

@@ -32,7 +32,6 @@
  *
  * Optional debug/test environment variables:
  *   SB_PROMPTS=switch|playstation|xbox|keyboard   override controllers.ini button_prompts
- *   WT_PROMPTS=switch|playstation|xbox|keyboard   alias for SB_PROMPTS
  *   SB_PROMPTS_LOG=1                              log atlas detection and live prompt switches */
 
 #include <ctype.h>
@@ -893,7 +892,6 @@ static int eq_ci(const char *a, const char *b) {
 
 static int parse_env_family(void) {
     const char *e = getenv("SB_PROMPTS");
-    if (!e || !e[0]) e = getenv("WT_PROMPTS");
     if (!e || !e[0]) return 0;
     if (eq_ci(e, "switch")) return 1;
     if (eq_ci(e, "playstation") || eq_ci(e, "ps") || eq_ci(e, "ps4") || eq_ci(e, "ps5")) return 2;

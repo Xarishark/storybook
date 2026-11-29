@@ -1,4 +1,4 @@
-/* Shim of the game DLL generated WITH landing-pad resume entries (tools/wtbuild/src/lifter/eh.rs).
+/* Shim of the game DLL generated WITH landing-pad resume entries (tools/sbbuild/src/lifter/eh.rs).
  * Everything of game_shim.c, plus what the exception unwinder needs from main: the resume table, and the host's
  * nro_catch_call for the functions that have a catch handler. The host finds game_eh_bind with GetProcAddress
  * (nncxxrt.c), so an exe works with either kind of DLL. */
@@ -10,7 +10,7 @@
 #include <string.h>
 #include <time.h>
 
-/* Weak references to lifted game functions so stand-in / smoke builds (tools/wtbuild/src/smoke.rs) still link. */
+/* Weak references to lifted game functions so stand-in / smoke builds (tools/sbbuild/src/smoke.rs) still link. */
 #define B3_FN __attribute__((weak))
 
 typedef struct { uint64_t lp; void (*fn)(Ctx *, uint64_t); } NroResume;
@@ -74,7 +74,7 @@ static int uncap_on(void) {
 }
 static int stock30_on(void) {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("WT_STOCK_30"); v = e && atoi(e) != 0; }
+    if (v < 0) { const char *e = getenv("SB_STOCK_30"); v = e && atoi(e) != 0; }
     return v;
 }
 static int target_fps_cfg(void) {
@@ -126,7 +126,7 @@ static void fc_dump(void) {
 void fps_census(Ctx *c, uint64_t site, uint64_t field, uint64_t v, int code) {
     if (fc_on <= 0) {
         if (fc_on == 0) return;
-        fc_path = getenv("WT_FPS_CENSUS");
+        fc_path = getenv("SB_FPS_CENSUS");
         if (fc_path && *fc_path) { fc_rec = calloc(FC_RECS, sizeof *fc_rec); fc_site = calloc(FC_SITES, sizeof *fc_site); }
         fc_on = fc_rec && fc_site;
         if (!fc_on) return;
@@ -166,7 +166,7 @@ void fps_census(Ctx *c, uint64_t site, uint64_t field, uint64_t v, int code) {
 
 static int fc_sites_on(void) {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("WT_FPS_COUNTERS"); v = uncap_on() && !(e && !atoi(e)); }
+    if (v < 0) { const char *e = getenv("SB_FPS_COUNTERS"); v = uncap_on() && !(e && !atoi(e)); }
     return v;
 }
 static float fc_stab[256];                  /* the step (in 60 Hz frames) of update n at [n & 255] (fps_fs) */
@@ -252,7 +252,7 @@ void h_frame_clock(Ctx *c) {
     g_clock_ctx = c;
 
     if (!game_cutscene_fps) {
-        const char *e = getenv("WT_CUTSCENE_FPS");
+        const char *e = getenv("SB_CUTSCENE_FPS");
         game_cutscene_fps = e && atoi(e) == 60 ? 60 : 30;
     }
 

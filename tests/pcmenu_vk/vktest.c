@@ -88,7 +88,7 @@ static void cmd_begin(void) { VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_C
 static void cmd_run(void) { VKC(vkEndCommandBuffer(R.cmd)); VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO}; si.commandBufferCount = 1; si.pCommandBuffers = &R.cmd; VKC(vkQueueSubmit(V.queue, 1, &si, NULL)); VKC(vkQueueWaitIdle(V.queue)); }
 int main(int argc, char **argv) {
     int W = argc > 1 ? atoi(argv[1]) : 1280, H = argc > 2 ? atoi(argv[2]) : 720, which = argc > 3 ? atoi(argv[3]) : 1, anim = argc > 4 ? atoi(argv[4]) : 0;
-    D.use_rp = getenv("WT_VK_RENDERPASS") && atoi(getenv("WT_VK_RENDERPASS"));
+    D.use_rp = getenv("SB_VK_RENDERPASS") && atoi(getenv("SB_VK_RENDERPASS"));
     g_sc_src = 1;                                  /* the target can be read: the opening and the closing play over it */
     VkApplicationInfo ap = {VK_STRUCTURE_TYPE_APPLICATION_INFO}; ap.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ii = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO}; ii.pApplicationInfo = &ap;
