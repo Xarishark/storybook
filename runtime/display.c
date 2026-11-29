@@ -418,7 +418,7 @@ static DWORD WINAPI window_thread(LPVOID arg) {
     GetModuleFileNameA(NULL, exe, sizeof exe);
     const char *base = strrchr(exe, '\\') ? strrchr(exe, '\\') + 1 : exe, *show = getenv("WT_SHOW");
     int visible = show ? atoi(show) != 0 : !_stricmp(base, "witch-time-game.exe");   /* [Recomps#1] our exe: on screen (WT_SHOW=0 hides) */
-    snprintf(g_title, sizeof g_title, "%s", getenv("WT_TITLE") ? getenv("WT_TITLE") : "Witch Time");   /* [witchtime] window title */
+    snprintf(g_title, sizeof g_title, "%s", getenv("WT_TITLE") ? getenv("WT_TITLE") : "Storybook");
     if (visible)
         g_hwnd = CreateWindowExA(go->window_mode == 2 ? WS_EX_TOPMOST : 0, wc.lpszClassName, g_title, style | WS_VISIBLE, px, py, r.right - r.left,
                                  r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
@@ -659,7 +659,7 @@ static SDL_Window *window_open(void) {
     const GfxOptions *go = gfx_options();
     const char *show = getenv("WT_SHOW");
     int visible = show ? atoi(show) != 0 : 1;
-    snprintf(g_title, sizeof g_title, "%s", getenv("WT_TITLE") ? getenv("WT_TITLE") : "Witch Time");
+    snprintf(g_title, sizeof g_title, "%s", getenv("WT_TITLE") ? getenv("WT_TITLE") : "Storybook");
     SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (go->window_mode ? SDL_WINDOW_FULLSCREEN : 0) | (visible ? 0 : SDL_WINDOW_HIDDEN);
     /* [witchtime] started by the Witch Time launcher (launcher/, through libwitchtime.so): the game takes over the launcher's
      * window, so building and playing happen in one window. The launcher has let go of it (no renderer of its own left). */

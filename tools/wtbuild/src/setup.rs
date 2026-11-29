@@ -15,6 +15,7 @@
 
 use crate::compile::{self, which};
 use crate::game::{EXEFS, REQUIRED, ROMFS_FILES, ROMFS_MANIFEST, VERSION};
+use crate::switch::{self, DumpSource, TitleSet};
 use crate::target::{self, Target};
 use crate::util::{fmt_secs, py_repr, sha256_file};
 use crate::{lifter, link, nso, pchtxt, tables};
@@ -71,9 +72,9 @@ const WINDOWS_LIBS: [(&str, &str, &str); 4] = [
     ("FFmpeg", "libavformat/avformat.h", "-lavformat -lavcodec -lswscale -lswresample -lavutil"),
 ];
 
-const USAGE: &str = "usage: wtbuild setup [--dump <folder>] [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump]
+const USAGE: &str = "usage: wtbuild setup [--dump <folder|.nsp|.xci>] [--update <.nsp|.xci>] [--keys <prod.keys>] [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump]
                      [--mods <folder>] [--llvm <folder>] [--repo <folder>]
-steps: deps verify convert mods tables lift compile link text check (tools/wtbuild/README.md, \"Steps\", describes them)";
+steps: deps verify convert mods tables lift compile link check (tools/wtbuild/README.md, \"Steps\", describes them)";
 
 struct Fail(String);
 
@@ -84,6 +85,8 @@ fn say(msg: impl AsRef<str>) {
 
 struct Args {
     dump: Option<String>,
+    update: Option<String>,
+    keys: Option<String>,
     jobs: Option<usize>,
     only: Option<String>,
     from: Option<String>,
@@ -98,6 +101,8 @@ struct Args {
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args {
         dump: None,
+        update: None,
+        keys: None,
         jobs: None,
         only: None,
         from: None,
@@ -122,6 +127,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
         };
         match k {
             "--dump" => a.dump = Some(val()?),
+            "--update" => a.update = Some(val()?),
+            "--keys" => a.keys = Some(val()?),
             "--jobs" => a.jobs = Some(val()?.parse().map_err(|_| "argument --jobs: invalid int value".to_string())?),
             "--only" | "--from" => {
                 let v = val()?;
@@ -192,6 +199,8 @@ struct Ctx {
     state_file: PathBuf,
     state: Map<String, Value>,
     dump: Option<String>,
+    update: Option<String>,
+    keys: Option<String>,
     jobs: usize,
     clang: String,
 }
@@ -199,6 +208,14 @@ struct Ctx {
 impl Ctx {
     fn root(&self) -> &Path {
         Path::new(&self.repo)
+    }
+
+    fn dump_source(&self) -> Result<Option<DumpSource>, Fail> {
+        let Some(dump) = self.dump.as_deref() else {
+            return Ok(None);
+        };
+        let upd = self.update.as_deref().map(Path::new);
+        switch::classify_dump(Path::new(dump), upd).map(Some).map_err(Fail)
     }
 
     fn save(&self) {
@@ -522,10 +539,103 @@ fn romfs_manifest(root: &Path) -> ((usize, u64, String), HashMap<String, u64>) {
     ((sizes.len(), sizes.values().sum(), crate::util::hex(&h.finalize())), sizes)
 }
 
+fn step_verify_packages(cx: &mut Ctx, dump: &str, pkg_files: &[PathBuf]) -> Result<(), Fail> {
+    let ts = TitleSet::open(pkg_files, cx.keys.as_deref().map(Path::new), Some(cx.root())).map_err(Fail)?;
+    say(format!("  keys: {}", ts.keys_path.display()));
+    let exefs = ts.open_exefs().map_err(Fail)?;
+    let mut warnings = Vec::new();
+    if EXEFS.is_empty() {
+        return Err(Fail(format!("this checkout names no game yet: fill in games/{}/wtbuild/mod.rs", crate::game::NAME)));
+    }
+    for &(name, _size, digest, bid) in EXEFS {
+        let Some(data) = exefs.read_file(name).map_err(Fail)? else {
+            if REQUIRED.contains(&name) {
+                return Err(Fail(format!("exefs/{} is missing from the NSP/XCI", name)));
+            }
+            warnings.push(format!("exefs/{} is missing", name));
+            continue;
+        };
+        let magic: &[u8] = if name == "main.npdm" { b"META" } else { b"NSO0" };
+        if data.get(..4) != Some(magic) {
+            return Err(Fail(format!(
+                "exefs/{} is not a plain {} file (magic {}): check your prod.keys and NSP/XCI files",
+                name,
+                if name == "main.npdm" { "NPDM" } else { "NSO" },
+                crate::py::repr_bytes(&data[..data.len().min(4)])
+            )));
+        }
+        let sha = crate::util::hex(&Sha256::digest(&data));
+        if sha == digest {
+            continue;
+        }
+        let got = if data.len() >= 0x54 && &data[..4] == b"NSO0" {
+            Some(crate::util::hex(&data[0x40..0x54]))
+        } else {
+            None
+        };
+        if bid.is_some() && got.as_deref() == bid {
+            say(format!(
+                "  exefs/{}: same build ID, different file (recompressed?); segment hashes are checked in convert",
+                name
+            ));
+        } else if name == "main" || name == "sdk" {
+            return Err(Fail(format!(
+                "exefs/{} is a different version (another update or region), or a modified file (build ID {}). This port handles only {} (main build ID {}).",
+                name,
+                got.unwrap_or_else(|| "None".into()),
+                VERSION,
+                EXEFS[0].3.unwrap_or("none")
+            )));
+        } else {
+            warnings.push(format!("exefs/{} differs from the expected version (modified or other version)", name));
+        }
+    }
+    let romfs = ts.open_romfs().map_err(Fail)?;
+    let ((count, total, digest), sizes) = romfs.manifest();
+    if digest != ROMFS_MANIFEST.2 {
+        let missing: Vec<&str> = ROMFS_FILES.iter().map(|(p, _, _)| *p).filter(|p| !sizes.contains_key(*p)).collect();
+        let msg = format!("romfs: {} files / {} bytes, expected {} / {}", count, total, ROMFS_MANIFEST.0, ROMFS_MANIFEST.1);
+        if !missing.is_empty() || count < ROMFS_MANIFEST.0 {
+            return Err(Fail(format!("{}: files are missing (incomplete package, or not {})", msg, VERSION)));
+        }
+        warnings.push(format!("{}: the file list differs (other version, or modded)", msg));
+    }
+    for &(rel, size, want) in ROMFS_FILES {
+        let ok = match romfs.find(rel) {
+            Some(f) if f.size == size => romfs.sha256_file(f).map_err(Fail)? == want,
+            _ => false,
+        };
+        if !ok {
+            warnings.push(format!("romfs/{} differs (corrupt, wrong prod.keys, other version, or modded)", rel));
+        }
+    }
+    for w in &warnings {
+        say(format!("  warning: {}", w));
+    }
+    if !warnings.is_empty() && !cx.a.accept_modified {
+        return Err(Fail(format!(
+            "the NSP/XCI package differs from the supported version, {} (above). Fix it, or run again with --accept-modified to continue at your own risk.",
+            VERSION
+        )));
+    }
+    cx.state.insert("dump".into(), json!(dump));
+    if let Some(upd) = &cx.update {
+        cx.state.insert("update".into(), json!(upd));
+    } else {
+        cx.state.remove("update");
+    }
+    cx.state.insert("keys".into(), json!(ts.keys_path.to_string_lossy()));
+    say(format!("  exefs and romfs match the supported version: {} ({} RomFS files)", VERSION, count));
+    Ok(())
+}
+
 fn step_verify(cx: &mut Ctx) -> Result<(), Fail> {
     let Some(dump) = cx.dump.clone() else {
-        return Err(Fail("--dump <folder> is required".into()));
+        return Err(Fail("--dump <folder|.nsp|.xci> is required".into()));
     };
+    if let Some(DumpSource::Packages(pkg_files)) = cx.dump_source()? {
+        return step_verify_packages(cx, &dump, &pkg_files);
+    }
     // encrypted packages anywhere outside romfs/
     fn scan(d: &Path) -> Result<(), Fail> {
         let Ok(rd) = fs::read_dir(d) else { return Ok(()) };
@@ -738,7 +848,14 @@ fn place_folder(dst: &Path, src: &Path, mv: bool) -> Result<String, Fail> {
 /// what a finished convert left in targets/ is not all there (deleted by hand, issue 142): the step has to run again
 fn convert_lost(targets: &Path) -> bool {
     let exefs = targets.join("exefs");
-    ["main", "main.elf", "sdk.elf", "subsdk0.elf"].iter().any(|f| !exefs.join(f).is_file()) || !targets.join("romfs").join("root_000.pkz").is_file()
+    let mut need: Vec<String> = vec!["main".into(), "main.elf".into(), "sdk.elf".into()];
+    for &n in REQUIRED {
+        if n.starts_with("subsdk") {
+            need.push(format!("{}.elf", n));
+        }
+    }
+    let romfs_check = ROMFS_FILES.first().map(|(p, _, _)| *p).unwrap_or("root_000.pkz");
+    need.iter().any(|f| !exefs.join(f).is_file()) || !targets.join("romfs").join(romfs_check).is_file()
 }
 
 fn remove_empty_dirs(d: &Path) {
@@ -765,19 +882,14 @@ fn convert_nso(src: &Path, dst: &Path) -> Result<Vec<u8>, String> {
     Ok(c.elf)
 }
 
-fn step_convert(cx: &mut Ctx) -> Result<(), Fail> {
-    let Some(dump) = cx.dump.clone() else {
-        return Err(Fail("the dump folder is not known: run with --dump <folder>".into()));
-    };
-    let out = cx.targets.join("exefs");
-    let d = exefs_source(Path::new(&dump), &cx.targets);
-    fs::create_dir_all(&out).map_err(|e| Fail(e.to_string()))?;
-    for e in fs::read_dir(&d).map_err(|e| Fail(format!("{}: {}", d.display(), e)))?.flatten() {
-        if d != out && e.path().is_file() {
-            copy2(&e.path(), &out.join(e.file_name())).map_err(|x| Fail(format!("{}: {}", e.path().display(), x)))?;
+fn convert_nsos_in(out: &Path) -> Result<(), Fail> {
+    let mut nsos: Vec<&str> = vec!["main", "sdk"];
+    for &(name, _, _, _) in EXEFS {
+        if name.starts_with("subsdk") && (REQUIRED.contains(&name) || out.join(name).is_file()) {
+            nsos.push(name);
         }
     }
-    for name in ["main", "sdk", "subsdk0"] {
+    for name in nsos {
         convert_nso(&out.join(name), &out.join(format!("{}.elf", name))).map_err(|e| {
             Fail(format!(
                 "{}: NSO segment hash mismatch or conversion error: corrupt or modified file\n{}",
@@ -786,6 +898,63 @@ fn step_convert(cx: &mut Ctx) -> Result<(), Fail> {
         })?;
         say(format!("  {} -> targets/exefs/{}.elf, segment hashes ok", name, name));
     }
+    Ok(())
+}
+
+fn step_convert_packages(cx: &mut Ctx, pkg_files: &[PathBuf]) -> Result<(), Fail> {
+    let ts = TitleSet::open(pkg_files, cx.keys.as_deref().map(Path::new), Some(cx.root())).map_err(Fail)?;
+    let out = cx.targets.join("exefs");
+    let n_exe = ts.extract_exefs(&out).map_err(Fail)?;
+    say(format!("  extracted {} ExeFS files -> targets/exefs", n_exe));
+    convert_nsos_in(&out)?;
+    let romfs_dst = cx.targets.join("romfs");
+    if fs::symlink_metadata(&romfs_dst).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        target::remove_dir_link(&romfs_dst).map_err(|e| Fail(e.to_string()))?;
+    }
+    say("  extracting RomFS from NSP/XCI into targets/romfs (resumes if interrupted)...");
+    let mut last_report = Instant::now();
+    let (total_f, extracted_f) = ts
+        .extract_romfs(&romfs_dst, &mut |done_f, tot_f, done_b, tot_b| {
+            if done_f == tot_f || last_report.elapsed().as_millis() >= 750 {
+                say(format!(
+                    "  extracting romfs: [{}/{}] {:.2} / {:.2} GB",
+                    done_f,
+                    tot_f,
+                    done_b as f64 / (1u64 << 30) as f64,
+                    tot_b as f64 / (1u64 << 30) as f64
+                ));
+                last_report = Instant::now();
+            }
+        })
+        .map_err(Fail)?;
+    say(format!(
+        "  targets/romfs: {} files ({} extracted from NSP/XCI)",
+        total_f, extracted_f
+    ));
+    if cx.targets.join("sysdata").join("fonts").is_dir() {
+        say("  targets/sysdata/fonts: in place");
+    } else {
+        say("  no sysdata/fonts in the dump: a font of this PC will stand in for the console's system fonts");
+    }
+    Ok(())
+}
+
+fn step_convert(cx: &mut Ctx) -> Result<(), Fail> {
+    let Some(dump) = cx.dump.clone() else {
+        return Err(Fail("the dump folder is not known: run with --dump <folder|.nsp|.xci>".into()));
+    };
+    if let Some(DumpSource::Packages(pkg_files)) = cx.dump_source()? {
+        return step_convert_packages(cx, &pkg_files);
+    }
+    let out = cx.targets.join("exefs");
+    let d = exefs_source(Path::new(&dump), &cx.targets);
+    fs::create_dir_all(&out).map_err(|e| Fail(e.to_string()))?;
+    for e in fs::read_dir(&d).map_err(|e| Fail(format!("{}: {}", d.display(), e)))?.flatten() {
+        if d != out && e.path().is_file() {
+            copy2(&e.path(), &out.join(e.file_name())).map_err(|x| Fail(format!("{}: {}", e.path().display(), x)))?;
+        }
+    }
+    convert_nsos_in(&out)?;
     // the game, the launcher and the run scripts read targets/romfs and targets/sysdata/fonts
     if !cx.a.move_dump {
         say("  copying the game data into targets/ (--move-dump moves it instead)");
@@ -1063,6 +1232,16 @@ pub fn main(args: &[String]) -> i32 {
         .as_deref()
         .map(abspath)
         .or_else(|| state.get("dump").and_then(|v| v.as_str()).map(String::from));
+    let update = a
+        .update
+        .as_deref()
+        .map(abspath)
+        .or_else(|| state.get("update").and_then(|v| v.as_str()).map(String::from));
+    let keys = a
+        .keys
+        .as_deref()
+        .map(abspath)
+        .or_else(|| state.get("keys").and_then(|v| v.as_str()).map(String::from));
     let jobs = a.jobs.filter(|j| *j > 0).unwrap_or_else(crate::util::default_jobs);
     let mut cx = Ctx {
         repo: repo.clone(),
@@ -1072,6 +1251,8 @@ pub fn main(args: &[String]) -> i32 {
         state_file,
         state,
         dump,
+        update,
+        keys,
         jobs,
         clang: String::new(),
         a,
@@ -1257,7 +1438,12 @@ mod tests {
         for f in ["main", "main.elf", "sdk.elf", "subsdk0.elf"] {
             fs::write(exefs.join(f), b"x").unwrap();
         }
-        fs::write(romfs.join("root_000.pkz"), b"x").unwrap();
+        let romfs_check = ROMFS_FILES.first().map(|(p, _, _)| *p).unwrap_or("root_000.pkz");
+        let rp = romfs.join(romfs_check);
+        if let Some(p) = rp.parent() {
+            fs::create_dir_all(p).unwrap();
+        }
+        fs::write(&rp, b"x").unwrap();
         assert!(!convert_lost(&t));
         fs::remove_file(exefs.join("main.elf")).unwrap();
         assert!(convert_lost(&t));

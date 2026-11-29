@@ -937,7 +937,7 @@ mod tests {
         fs::write(d.join("runtime/a.c"), "a").unwrap();
         fs::write(d.join("runtime/gen/x.c"), "x").unwrap();
         let list = source_files(&d);
-        assert_eq!(list, ["games/standin/lifter/sdklift_install.txt", "runtime/a.c"]);
+        assert_eq!(list, [format!("games/{}/lifter/sdklift_install.txt", crate::game::NAME), "runtime/a.c".into()]);
         let h = files_hash(&d, &list);
         fs::write(d.join("runtime/old.c"), "left by an older release").unwrap();
         assert_ne!(sources_hash(&d), h);

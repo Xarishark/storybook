@@ -436,6 +436,7 @@ static void c_atol(Ctx *c) { RET((int64_t)strtoll(STR(0), NULL, 10)); }
 static void c_atof(Ctx *c) { double r = atof(STR(0)); vzero(&c->v[0]); c->v[0].df[0] = r; }
 static void c_strtoul(Ctx *c) { char *e = NULL; unsigned long long v = strtoull(STR(0), &e, (int)A2); if (A1) wr64(A1, (uint64_t)(uintptr_t)e); RET(v); }
 static void c_strtof(Ctx *c) { char *e = NULL; float r = strtof(STR(0), &e); if (A1) wr64(A1, (uint64_t)(uintptr_t)e); vzero(&c->v[0]); c->v[0].f[0] = r; }
+static void c_strtod(Ctx *c) { char *e = NULL; double r = strtod(STR(0), &e); if (A1) wr64(A1, (uint64_t)(uintptr_t)e); vzero(&c->v[0]); c->v[0].df[0] = r; }
 static void c_tolower(Ctx *c) { RET((int64_t)tolower((int)A0)); }
 static void c_toupper(Ctx *c) { RET((int64_t)toupper((int)A0)); }
 #define CTYPE(n, fn) static void n(Ctx *c) { int v = (int)A0; RET(v >= 0 && v < 256 ? (fn(v) != 0) : 0); }
@@ -474,7 +475,7 @@ static const ImportDef clib_imports[] = {
     {"sprintf", c_sprintf}, {"snprintf", c_snprintf}, {"vsnprintf", c_vsnprintf}, {"vsprintf", c_vsprintf}, {"printf", c_printf}, {"fprintf", c_fprintf}, {"fputs", c_fputs},
     {"sscanf", c_sscanf},
     {"bsearch", c_bsearch}, {"qsort", c_qsort},
-    {"atoi", c_atoi}, {"atol", c_atol}, {"atof", c_atof}, {"strtoul", c_strtoul}, {"strtoull", c_strtoul}, {"strtof", c_strtof},
+    {"atoi", c_atoi}, {"atol", c_atol}, {"atof", c_atof}, {"strtoul", c_strtoul}, {"strtoull", c_strtoul}, {"strtof", c_strtof}, {"strtod", c_strtod},
     {"tolower", c_tolower}, {"toupper", c_toupper},
       {"isprint", c_isprint},   /* [Recomps#1] */
     {"strcasecmp", c_strcasecmp}, {"strncasecmp", c_strncasecmp}, {"strncat", c_strncat},

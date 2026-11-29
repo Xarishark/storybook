@@ -605,7 +605,33 @@ static void fs_EnsureSaveData(Ctx *c) {                  /* (const Uid &): creat
     save_dir(dir, "save");
     RET(CreateDirectoryA(dir, NULL) || GetLastError() == ERROR_ALREADY_EXISTS ? 0 : RESULT_GENERIC_FAILURE);
 }
-static void fs_IsSaveDataExisting(Ctx *c) { RET(save_exists()); }
+static uint64_t g_program_id;
+void fs_set_program_id(uint64_t id) { g_program_id = id; }
+static void app_save_dir(char *dir, uint64_t app_id) {
+    if (!app_id || (g_program_id && app_id == g_program_id)) { save_dir(dir, "save"); return; }
+    char leaf[32];
+    snprintf(leaf, sizeof leaf, "save_%016llx", (unsigned long long)app_id);
+    save_dir(dir, leaf);
+}
+static void fs_IsSaveDataExisting(Ctx *c) {
+    char dir[MAX_PATH];
+    app_save_dir(dir, A0);
+    int ex = is_dir(dir);
+    trace_printf("     fs is save data existing app=%016llx -> %d\n", (unsigned long long)A0, ex);
+    RET(ex);
+}
+static void fs_MountSaveDataReadOnly(Ctx *c) {            /* (const char *name, ApplicationId appId, const Uid &) */
+    char dir[MAX_PATH];
+    app_save_dir(dir, A1);
+    if (!is_dir(dir)) {
+        trace_printf("     fs mount save data read-only \"%s\" app=%016llx: no save data\n", STR(0), (unsigned long long)A1);
+        RET(RESULT_TARGET_NOT_FOUND);
+        return;
+    }
+    uint32_t r = mount_add(STR(0), MK_ROM, dir);
+    trace_printf("     fs mount save data read-only \"%s\" app=%016llx -> %s (%x)\n", STR(0), (unsigned long long)A1, dir, r);
+    RET(r);
+}
 static void fs_Commit(Ctx *c) {                          /* (const char *mount name) */
     const char *name = STR(0);
     char journal[MAX_PATH], marker[MAX_PATH];
@@ -1021,9 +1047,10 @@ static void nifm_false(Ctx *c) { RET(0); }
 static const ImportDef fs_imports[] = {
     {FS("8MountRomEPKcPvm"), fs_MountRom}, {FS("13MountSaveDataEPKcRKNS_7account3UidE"), fs_MountSaveData},
     {FS("7UnmountEPKc"), fs_Unmount}, {FS("22QueryMountRomCacheSizeEPm"), fs_QueryMountRomCacheSize},  {FS("14EnsureSaveDataERKNS_7account3UidE"), fs_EnsureSaveData},
-    /* [witchtime] SDK 13: MountRom(name) without a cache buffer, IsSaveDataExisting(ApplicationId, Uid) of this program,
+    /* [witchtime] SDK 13: MountRom(name) without a cache buffer, IsSaveDataExisting(ApplicationId, Uid), MountSaveDataReadOnly,
      * FlushFile, SetFileSize */
     {FS("8MountRomEPKc"), fs_MountRom}, {FS("18IsSaveDataExistingENS_13ApplicationIdERKNS_7account3UidE"), fs_IsSaveDataExisting},
+    {FS("21MountSaveDataReadOnlyEPKcNS_13ApplicationIdERKNS_7account3UidE"), fs_MountSaveDataReadOnly},
     {FS("9FlushFileENS0_10FileHandleE"), fs_FlushFile}, {FS("11SetFileSizeENS0_10FileHandleEl"), fs_SetFileSize},
     {FS("14CommitSaveDataEPKc"), fs_Commit},       /* [Recomps#1] SDK 3.6.0: CommitSaveData(mount name) = Commit(mount name) for a save-data mount */
     {FS("8OpenFileEPNS0_10FileHandleEPKci"), fs_OpenFile}, {FS("9CloseFileENS0_10FileHandleE"), fs_CloseFile},
