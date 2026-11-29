@@ -12,6 +12,7 @@ gold rim `#e8c46e` to `#b9853a`, plum cover `#4a1a3e` to `#8a3a74`, ribbon `#c04
 |---|---|
 | `storybook-logo.svg` | The wordmark over the medallion, 1120 x 520, for the README, headers and banners |
 | `storybook-logo.png` | `storybook-logo.svg` at 1120 x 520 |
+| `storybook-logo-flat.svg` | A flat ink version for light, paper-coloured pages (the picture-book launcher mockup): the wordmark in `#46586e` with a small cut-paper book and pines, and no glow |
 | `storybook-icon.svg` | The app icon: the medallion alone, on a transparent background |
 | `storybook-icon.png` | `storybook-icon.svg` at 1024 px, for the Discord application (app icon and Rich Presence art asset `storybook-icon`) |
 
