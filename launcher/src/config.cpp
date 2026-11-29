@@ -200,6 +200,7 @@ SetupState SetupState::read(const std::string& build_dir)
 	ss << f.rdbuf();
 	const std::string text = ss.str();
 	st.dump = json_string(text, "dump");
+	st.keys = json_string(text, "keys");
 	st.mods_dir = json_string(text, "mods_dir");
 	size_t d = text.find("\"done\"");
 	size_t open = d == std::string::npos ? d : text.find('{', d), close = open == std::string::npos ? open : text.find('}', open);

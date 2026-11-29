@@ -32,6 +32,24 @@ int nnpad_prompts_by_letter(void) { return 0; }
 int nnpad_bind_get(int ch, unsigned char *o) { (void)ch; (void)o; return 0; }
 int nnpad_bind_set(int ch, const unsigned char *b) { (void)ch; (void)b; return 1; }
 int options_control_type(int ch) { (void)ch; return 0; }
+int nnhid_menu_scan_vk(void) { return 0; }
+int nnpad_kb_vk(int idx) { (void)idx; return 0; }
+int nnpad_kb_bind_key(int idx, int vk, int c) { (void)idx; (void)vk; (void)c; return 1; }
+int nnpad_kb_reset(void) { return 1; }
+const char *nnpad_kb_key_name(int idx) { (void)idx; return "KB"; }
+const char *nnpad_pro_name(int btn) { (void)btn; return "A"; }
+void nnpad_vk_label(int vk, char *o, size_t n) { (void)vk; snprintf(o, n, "K"); }
+void nnpad_kb_format(int p, char *o, size_t n, int f) { (void)p; (void)f; snprintf(o, n, "Unbound"); }
+const char *nnpad_mouse_cam_setting(void) { return "off"; }
+int nnpad_mouse_cam_set(const char *v) { (void)v; return 1; }
+const char *nnpad_mouse_inv_setting(void) { return "off"; }
+int nnpad_mouse_inv_set(const char *v) { (void)v; return 1; }
+void nnpad_mouse_sens_setting(char *o, size_t n) { snprintf(o, n, "1.0"); }
+int nnpad_mouse_sens_set(const char *v) { (void)v; return 1; }
+uint16_t nnpad_pad_bind_mask(int b) { return (b >= 0 && b < 16) ? (uint16_t)(1u << b) : 0; }
+int nnpad_pad_prompt_button(int b) { return b; }
+int nnpad_pad_bind(int b, int p, int s) { (void)b; (void)p; (void)s; return 1; }
+int nnpad_pad_reset(void) { return 1; }
 static void save(const char *path) {
     FILE *f = fopen(path, "wb");
     int w = g_pw, h = g_ph; unsigned off = 54, size = off + (unsigned)w * h * 4;

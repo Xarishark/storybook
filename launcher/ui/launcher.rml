@@ -1,253 +1,246 @@
 <rml>
 <head>
-	<title>Launcher</title>
+	<title>Storybook</title>
 	<link type="text/rcss" href="launcher.rcss"/>
 </head>
 <body data-model="wt">
 
 <!-- ======================================================================= title menu -->
 <div class="screen title" data-if="screen == 'title'" data-class-leaving="leaving">
-	<div class="ground"></div>
-	<div class="glow"></div>
-	<div class="wheel">
-		<img class="ring1" src="img/wheel-ring1.bmp?a=170"/>
-		<img class="ring2" src="img/wheel-ring2.bmp?a=170"/>
-		<img class="base" src="img/wheel-base.bmp?a=170"/>
-		<img class="gear1" src="img/wheel-gear1.bmp?a=170"/>
-		<img class="gear2" src="img/wheel-gear2.bmp?a=170"/>
-		<img class="gear3" src="img/wheel-gear3.bmp?a=170"/>
-		<img class="top" src="img/wheel-top.bmp?a=170"/>
-		<img src="img/hand-hour.bmp" data-style-transform="'rotate(' + hour_deg + 'deg)'"/>
-		<img src="img/hand-minute.bmp" data-style-transform="'rotate(' + minute_deg + 'deg)'"/>
+	<img class="frame" src="gen:pb_frame?v=0"/>
+	<img class="logo" src="img/logo.png"/>
+	<div class="list title-list">
+		<div data-for="m, i : menu" class="item autofocus" data-attr-menu-idx="i" data-class-dim="m.dim" data-style-animation="leaving ? '0.2s cubic-in fade-out' : (0.28 + 0.05 * i) + 's cubic-out page-in'" data-event-click="menu(i)">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">{{ m.label }}</span>
+			<span class="tag" data-if="m.tag != ''">{{ m.tag }}</span>
+		</div>
 	</div>
-	<div class="wedge"></div>
-	<div class="stripe"><img src="img/stripe.bmp"/></div>
-	<div class="rule r1"></div><div class="rule r2"></div>
-	<div class="logo">{{ app_name }}</div>
-	<div data-for="m, i : menu" class="mi autofocus" data-class-dim="m.dim" data-style-left="(70 + 26 * i) + 'dp'" data-style-top="(330 + 50 * i) + 'dp'" data-style-animation="leaving ? '0.22s cubic-in stair-out' : (0.35 + 0.08 * i) + 's cubic-out stair-in'" data-event-click="menu(i)">
-		<div class="halo"></div><div class="fill"></div><div class="chev">»</div>
-		<span>{{ m.label }}</span><span class="tag" data-if="m.tag != ''">{{ m.tag }}</span>
+	<div class="panel title-panel">
+		<div class="kick">{{ right_kick }}</div>
+		<h2>{{ right_title }}</h2>
+		<p data-class-bad="status_bad &amp;&amp; title_focus == 0">{{ right_desc }}</p>
+		<div class="info-rows" data-if="right_rows.size > 0">
+			<div data-for="r : right_rows" class="info-row" data-class-lit="r.lit">
+				<img class="sring" src="gen:pb_ring?s=empty"/>
+				<span class="k">{{ r.label }}</span>
+				<span class="v">{{ r.value }}</span>
+			</div>
+		</div>
 	</div>
-	<div class="band" data-class-bad="status_bad">{{ status_line }}</div>
-	<div class="foot">
-		<div class="fl">{{ footer_info }}</div>
-		<div class="grow"></div>
-		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>OK</span></div>
+	<div class="folio">{{ footer_info }}</div>
+	<div class="hints">
+		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>Confirm</span></div>
 		<div class="hint"><img class="gl" data-attr-src="glyph_back"/><span>Back</span></div>
 	</div>
 </div>
 
-<!-- ======================================================================= first run: the dump -->
-<div class="screen wide" data-if="screen == 'setup'" data-class-leaving="leaving">
-	<div class="ground"></div>
-	<div class="glow"></div>
-	<div class="wedge"></div>
-	<div class="wheel dark">
-		<img class="ring1" src="img/wheel-dark-ring1.bmp?a=85"/>
-		<img class="ring2" src="img/wheel-dark-ring2.bmp?a=85"/>
-		<img class="base" src="img/wheel-dark-base.bmp?a=85"/>
-		<img class="gear1" src="img/wheel-dark-gear1.bmp?a=85"/>
-		<img class="gear2" src="img/wheel-dark-gear2.bmp?a=85"/>
-		<img class="gear3" src="img/wheel-dark-gear3.bmp?a=85"/>
-		<img class="top" src="img/wheel-dark-top.bmp?a=85"/>
-		<img src="img/hand-hour.bmp?a=85" data-style-transform="'rotate(' + hour_deg + 'deg)'"/>
-		<img src="img/hand-minute.bmp?a=85" data-style-transform="'rotate(' + minute_deg + 'deg)'"/>
+<!-- ======================================================================= your dump (setup) -->
+<div class="screen setup" data-if="screen == 'setup'" data-class-leaving="leaving">
+	<img class="frame" src="gen:pb_frame?v=1"/>
+	<div class="head">
+		<div class="crumb" data-event-click="go('title')">{{ app_name }}</div>
+		<h1>Your Dump</h1>
+		<p>Where the story is read from.</p>
 	</div>
-	<div class="stripe"><img src="img/stripe.bmp"/></div>
-	<div class="rule r1"></div><div class="rule r2"></div>
-	<div class="plate"><span class="crumb" data-event-click="go('title')">{{ app_name }}</span><span class="sep"></span><span>{{ built ? 'Your dump' : 'First run' }}</span></div>
-	<div class="lead-block">
-		<h2>Point the launcher at your dump</h2>
-		<div class="flourish"></div>
-		<p>A folder holding <em>exefs</em> and <em>romfs</em> that you extracted from your own console. Nothing is downloaded, decrypted or sent anywhere.</p>
-		<p>The launcher turns your copy's code into a native program on this PC. You do this once; updates rebuild only what changed.</p>
+	<div class="list setup-list">
+		<div class="item autofocus" data-event-click="browse()">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">Dump folder</span>
+			<span class="tag" data-if="dump != '' &amp;&amp; !dump_is_pkg">SET</span>
+		</div>
+		<div class="item" data-event-click="browse_pkg()">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">Game file (.xci / .nsp)</span>
+			<span class="tag" data-if="dump_is_pkg">SET</span>
+		</div>
+		<div class="item" data-event-click="toggle_move()">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">Copy or move</span>
+			<span class="tag">{{ move_dump ? 'MOVE' : 'COPY' }}</span>
+		</div>
+		<div class="item" data-event-click="check_dump()">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">{{ checking ? 'Checking…' : 'Check the dump' }}</span>
+			<span class="tag" data-if="verified">OK</span>
+		</div>
+		<div class="item" data-class-dim="!verified" data-event-click="start_build()">
+			<div class="brush"></div>
+			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
+			<span class="lbl">Begin the build</span>
+		</div>
 	</div>
-	<div class="col">
-		<div class="label">DUMP FOLDER</div>
-		<div class="field-row">
-			<input type="text" class="text autofocus" data-value="dump"/>
-			<div class="btn" data-event-click="browse()"><div class="fill"></div><span>Browse</span></div>
+	<div class="panel setup-panel">
+		<p>Point Storybook at <em>your own dump</em> of the game: a folder with <em>exefs</em> and <em>romfs</em>, or its <em>.xci</em> or <em>.nsp</em> with your console's keys. Nothing is downloaded or sent anywhere.</p>
+		<div class="field-l">{{ dump_is_pkg ? 'GAME FILE (.XCI / .NSP)' : 'DUMP FOLDER OR FILE' }}</div>
+		<div class="field">
+			<input type="text" class="text" data-value="dump"/>
+			<div class="btn sec" data-event-click="browse()"><div class="bbrush"></div><span>Browse</span></div>
 		</div>
-		<div class="row">
-			<div class="switch" data-class-on="move_dump" data-event-click="toggle_move()"><div class="knob"></div></div>
-			<div class="what"><div class="name">{{ move_dump ? 'Move the game data here' : 'Copy the game data here' }}</div><div class="note">{{ move_dump ? 'The romfs leaves your dump folder for the game folder; nothing is stored twice.' : 'Your dump stays whole: free on the same drive, about 15 GB from another.' }}</div></div>
+		<div class="field-l" data-if="dump_is_pkg">CONSOLE KEYS (PROD.KEYS)</div>
+		<div class="field" data-if="dump_is_pkg">
+			<input type="text" class="text" data-value="keys_path"/>
+			<div class="btn sec" data-event-click="browse_keys()"><div class="bbrush"></div><span>Keys</span></div>
 		</div>
-		<div class="row" data-if="dump_modified || accept_modified">
+		<div class="mod-opt" data-if="dump_modified || accept_modified">
 			<div class="switch" data-class-on="accept_modified" data-event-click="toggle_accept_modified()"><div class="knob"></div></div>
-			<div class="what"><div class="name">Use a modified dump</div><div class="note">Some files differ from the supported version (another version, or mods). It may build and run, or it may not; it is unsupported.</div></div>
-		</div>
-		<div class="rows">
-			<div data-for="c : checks" class="row" data-class-done="c.state == 'done'" data-class-run="c.state == 'run'" data-class-wait="c.state == 'wait'" data-class-fail="c.state == 'fail'">
-				<div class="diamond"></div>
-				<div class="grow">{{ c.text }}</div>
-				<div class="right">{{ c.right }}</div>
+			<div class="what">
+				<div class="name">Use a modified dump</div>
+				<div class="note">Some files differ from the supported version. Unsupported.</div>
 			</div>
 		</div>
-		<div class="actions" style="position: relative; left: 0; top: 0;">
-			<div class="btn primary" data-if="!verified" data-event-click="check_dump()"><div class="fill"></div><span>{{ checking ? 'Checking…' : 'Check dump' }}</span></div>
-			<div class="btn primary" data-if="verified" data-event-click="start_build()"><div class="fill"></div><span>Begin build</span></div>
+		<div class="setup-note" data-if="checks.size == 0">{{ move_dump ? 'Move mode: romfs moves into the game folder; nothing is stored twice.' : 'Copy mode: your original dump stays untouched on disk.' }}</div>
+		<div class="info-rows check-rows" data-if="checks.size > 0">
+			<div data-for="c : checks" class="info-row" data-class-lit="c.state == 'done' || c.state == 'run'" data-class-run="c.state == 'run'" data-class-fail="c.state == 'fail'">
+				<img class="sring" data-attr-src="'gen:pb_ring?s=' + (c.state == 'done' ? 'done' : c.state == 'run' ? 'run' : c.state == 'fail' ? 'fail' : 'empty')"/>
+				<span class="k">{{ c.text }}</span>
+				<span class="v">{{ c.right }}</span>
+			</div>
 		</div>
 	</div>
-	<div class="band">{{ verified ? 'Your dump checks out. Begin the build.' : 'Choose the folder, then check the dump.' }}</div>
-	<div class="foot">
-		<div class="fl">About 15 minutes on 16 threads  ·  About 9 GB of free space  ·  Close the window any time; it resumes</div>
-		<div class="grow"></div>
-		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>OK</span></div>
+	<div class="folio">About 15 minutes on 16 threads · close the window any time; it resumes</div>
+	<div class="hints">
+		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>Confirm</span></div>
 		<div class="hint" key="back"><img class="gl" data-attr-src="glyph_back"/><span>Back</span></div>
 	</div>
 </div>
 
 <!-- ======================================================================= building -->
 <div class="screen build" data-if="screen == 'build'" data-class-leaving="leaving">
-	<div class="ground"></div>
-	<div class="glow"></div>
-	<div class="wheel">
-		<img class="ring1" src="img/wheel-ring1.bmp?a=150"/>
-		<img class="ring2" src="img/wheel-ring2.bmp?a=150"/>
-		<img class="base" src="img/wheel-base.bmp?a=150"/>
-		<img class="gear1" src="img/wheel-gear1.bmp?a=150"/>
-		<img class="gear2" src="img/wheel-gear2.bmp?a=150"/>
-		<img class="gear3" src="img/wheel-gear3.bmp?a=150"/>
-		<img class="top" src="img/wheel-top.bmp?a=150"/>
+	<img class="frame" src="gen:pb_frame?v=2"/>
+	<div class="head">
+		<div class="crumb" data-event-click="go('title')">{{ app_name }}</div>
+		<h1>Building</h1>
+		<p>Your copy is being drawn, page by page.</p>
 	</div>
-	<img class="track" src="gen:ring?c=24202e&amp;a=24&amp;w=16"/>
-	<progress direction="clockwise" start-edge="top" data-attr-value="progress"></progress>
-	<div class="wedge" style="width: 640dp;"></div>
-	<div class="stripe" style="left: 340dp;"><img src="img/stripe.bmp"/></div>
-	<div class="rule r1" style="left: 390dp;"></div><div class="rule r2" style="left: 395dp;"></div>
-	<div class="plate"><span class="crumb" data-event-click="go('title')">{{ app_name }}</span><span class="sep"></span><span>Building</span></div>
-	<div data-for="s, i : steps" class="mi" data-class-on="s.state == 'run'" data-class-run="s.state == 'run'" data-class-dim="s.state == 'wait'" data-class-fail="s.state == 'fail'" data-style-left="(60 + 36 * i) + 'dp'" data-style-top="(170 + 70 * i) + 'dp'" data-style-animation="leaving ? '0.22s cubic-in stair-out' : (0.35 + 0.08 * i) + 's cubic-out stair-in'" style="width: 300dp;">
-		<div class="halo"></div><div class="fill"></div><div class="chev">»</div>
-		<span class="num">{{ s.num }}</span><div class="lbl"><div>{{ s.name }}</div></div>
-		<span class="dia" data-if="s.state == 'done'"></span>
+	<div class="list build-list">
+		<div data-for="s, i : steps" class="item step" data-class-on="s.state == 'run'" data-class-done="s.state == 'done'" data-class-dim="s.state == 'wait'" data-class-fail="s.state == 'fail'">
+			<div class="brush"></div>
+			<div class="ring" data-if="s.state == 'run'"><span class="badge">{{ s.num }}</span></div>
+			<img class="sring" data-if="s.state != 'run'" data-attr-src="'gen:pb_ring?s=' + (s.state == 'done' ? 'done' : s.state == 'fail' ? 'fail' : 'empty')"/>
+			<span class="lbl">{{ s.name }}</span>
+			<span class="tag" data-if="s.right != ''">{{ s.right }}</span>
+		</div>
 	</div>
-	<div class="readout">
-		<div class="pct">{{ percent }}<span>%</span></div>
-		<div class="aside">{{ build_aside }}</div>
+	<div class="actions build-actions">
+		<div class="btn sec autofocus" data-if="building" data-event-click="stop_build()"><div class="bbrush"></div><span>Stop</span></div>
+		<div class="btn go autofocus" data-if="(!building || converting) &amp;&amp; built &amp;&amp; !stale" data-event-click="play()"><div class="bbrush"></div><span>Play</span></div>
+		<div class="btn sec autofocus" data-if="!building" data-event-click="start_build()"><div class="bbrush"></div><span>{{ built ? 'Rebuild' : 'Build' }}</span></div>
+		<div class="btn sec" data-event-click="toggle_log()"><div class="bbrush"></div><span>{{ show_log ? 'Hide Log' : 'Show Log' }}</span></div>
 	</div>
-	<div class="actions">
-		<div class="btn autofocus" data-if="building" data-event-click="stop_build()"><div class="fill"></div><span>Stop</span></div>
-		<div class="btn primary autofocus" data-if="(!building || converting) &amp;&amp; built &amp;&amp; !stale" data-event-click="play()"><div class="fill"></div><span>Play</span></div>
-		<div class="btn autofocus" data-if="!building" data-event-click="start_build()"><div class="fill"></div><span>{{ built ? 'Rebuild' : 'Build' }}</span></div>
-		<div class="btn" data-event-click="toggle_log()"><div class="fill"></div><span>{{ show_log ? 'Hide log' : 'Show log' }}</span></div>
+	<img class="drawing" data-attr-src="forest_src"/>
+	<div class="build-readout">
+		<div class="pct-line"><span class="pct">{{ percent }}%</span><span class="phase">{{ phase_upper }}</span></div>
+		<p class="build-desc">{{ build_line }}</p>
 	</div>
-	<div class="logbox" data-if="show_log || build_error != ''">	<!-- an error stays on show; Hide log hides only the lines -->
+	<div class="logbox" data-if="show_log || build_error != ''">
 		<div class="error" data-if="build_error != ''">{{ build_error }}</div>
 		<div data-if="show_log"><div data-for="l : log">{{ l }}</div></div>
 	</div>
-	<div class="band">{{ build_line }}</div>
-	<div class="foot">
-		<div class="grow"></div>
-		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>OK</span></div>
+	<div class="folio">{{ app_name }} {{ version }} · {{ building ? phase : build_aside }}</div>
+	<div class="hints">
+		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>Confirm</span></div>
 		<div class="hint" key="back"><img class="gl" data-attr-src="glyph_back"/><span>Back</span></div>
 	</div>
 </div>
 
 <!-- ======================================================================= mods -->
-<div class="screen wide" data-if="screen == 'mods'" data-class-leaving="leaving">
-	<div class="ground"></div>
-	<div class="glow"></div>
-	<div class="wedge"></div>
-	<div class="wheel dark">
-		<img class="ring1" src="img/wheel-dark-ring1.bmp?a=85"/>
-		<img class="ring2" src="img/wheel-dark-ring2.bmp?a=85"/>
-		<img class="base" src="img/wheel-dark-base.bmp?a=85"/>
-		<img class="gear1" src="img/wheel-dark-gear1.bmp?a=85"/>
-		<img class="gear2" src="img/wheel-dark-gear2.bmp?a=85"/>
-		<img class="gear3" src="img/wheel-dark-gear3.bmp?a=85"/>
-		<img class="top" src="img/wheel-dark-top.bmp?a=85"/>
-		<img src="img/hand-hour.bmp?a=85" data-style-transform="'rotate(' + hour_deg + 'deg)'"/>
-		<img src="img/hand-minute.bmp?a=85" data-style-transform="'rotate(' + minute_deg + 'deg)'"/>
+<div class="screen mods" data-if="screen == 'mods'" data-class-leaving="leaving">
+	<img class="frame" src="gen:pb_frame?v=1"/>
+	<div class="head">
+		<div class="crumb" data-event-click="go('title')">{{ app_name }}</div>
+		<h1>Mods</h1>
+		<p>Chapters added by hand.</p>
 	</div>
-	<div class="stripe"><img src="img/stripe.bmp"/></div>
-	<div class="rule r1"></div><div class="rule r2"></div>
-	<div class="plate"><span class="crumb" data-event-click="go('title')">{{ app_name }}</span><span class="sep"></span><span>Mods</span></div>
-	<div class="lead-block">
-		<h2>Mods</h2>
-		<div class="flourish"></div>
-		<p>Each mod sits in its own folder in the mods folder: code patches (<em>.pchtxt</em>, <em>.ips</em>) or a romfs folder. Turn them on or off here.</p>
+	<div class="left-copy">
+		<p>Each mod sits in its own folder in the mods folder: code patches (<em>.pchtxt</em>, <em>.ips</em>) or a <em>romfs</em> folder. Turn them on or off here.</p>
 		<p>Data mods apply at the next start. Code mods rebuild from the mods step.</p>
-		<div class="actions">
-			<div class="btn primary" id="mods_apply" data-if="mods_rebuild" data-event-click="start_build()"><div class="fill"></div><span>Apply and rebuild</span></div>
-			<div class="btn" id="mods_open" data-class-autofocus="mods.size == 0" data-event-click="open_mods()"><div class="fill"></div><span>Open mods folder</span></div>
+		<div class="actions-col">
+			<div class="btn go" id="mods_apply" data-if="mods_rebuild" data-event-click="start_build()"><div class="bbrush"></div><span>Apply and rebuild</span></div>
+			<div class="btn sec" id="mods_open" data-class-autofocus="mods.size == 0" data-event-click="open_mods()"><div class="bbrush"></div><span>Open mods folder</span></div>
 		</div>
 	</div>
-	<div class="col">
-		<div class="rows">
-			<div data-for="m, i : mods" class="row">
+	<div class="panel mods-panel">
+		<div class="kick">{{ mods_summary }}</div>
+		<div class="mods-rows">
+			<div data-for="m, i : mods" class="mod-row">
 				<div class="switch autofocus" data-attr-id="'mod' + i" data-class-on="m.on" data-event-click="toggle_mod(i)"><div class="knob"></div></div>
 				<div class="what"><div class="name">{{ m.name }}</div><div class="note">{{ m.note }}</div></div>
-				<div class="tag">{{ m.kind }}</div>
+				<div class="mod-tag">{{ m.kind }}</div>
 			</div>
 		</div>
 		<div class="empty" data-if="mods.size == 0">No mods yet. Put each one in its own folder in the mods folder: code patches (.pchtxt, .ips) or a romfs folder.</div>
 		<div class="error" data-if="mods_error != ''">{{ mods_error }}</div>
 	</div>
-	<div class="band">{{ mods_summary }}</div>
-	<div class="foot">
-		<div class="grow"></div>
+	<div class="folio">{{ footer_info }}</div>
+	<div class="hints">
 		<div class="hint" key="ok"><img class="gl" data-attr-src="glyph_ok"/><span>Turn on or off</span></div>
 		<div class="hint" key="back"><img class="gl" data-attr-src="glyph_back"/><span>Back</span></div>
 	</div>
 </div>
 
 <!-- ======================================================================= settings -->
-<div class="screen wide" data-if="screen == 'settings'" data-class-leaving="leaving">
-	<div class="ground"></div>
-	<div class="glow"></div>
-	<div class="wedge"></div>
-	<div class="wheel dark">
-		<img class="ring1" src="img/wheel-dark-ring1.bmp?a=85"/>
-		<img class="ring2" src="img/wheel-dark-ring2.bmp?a=85"/>
-		<img class="base" src="img/wheel-dark-base.bmp?a=85"/>
-		<img class="gear1" src="img/wheel-dark-gear1.bmp?a=85"/>
-		<img class="gear2" src="img/wheel-dark-gear2.bmp?a=85"/>
-		<img class="gear3" src="img/wheel-dark-gear3.bmp?a=85"/>
-		<img class="top" src="img/wheel-dark-top.bmp?a=85"/>
-		<img src="img/hand-hour.bmp?a=85" data-style-transform="'rotate(' + hour_deg + 'deg)'"/>
-		<img src="img/hand-minute.bmp?a=85" data-style-transform="'rotate(' + minute_deg + 'deg)'"/>
+<div class="screen settings" data-if="screen == 'settings'" data-class-leaving="leaving">
+	<img class="frame" src="gen:pb_frame?v=1"/>
+	<div class="head">
+		<div class="crumb" data-event-click="go('title')">{{ app_name }}</div>
+		<h1>Settings</h1>
+		<p>How the book is read.</p>
 	</div>
-	<div class="stripe"><img src="img/stripe.bmp"/></div>
-	<div class="rule r1"></div><div class="rule r2"></div>
-	<div class="plate"><span class="crumb" data-event-click="go('title')">{{ app_name }}</span><span class="sep"></span><span>Settings</span></div>
-	<div class="lead-block">
-		<h2>Settings</h2>
-		<div class="flourish"></div>
-		<p>The game's PC Settings panel (F1, or Start + Select) has these settings too, and more.</p>
-		<p data-if="tab == 0">The window, the display and the frame rate.</p>
-		<p data-if="tab == 1">What the game draws and how sharply.</p>
-		<p data-if="tab == 2">Prompts, input devices and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings (F1 / Start + Select) or config/controllers.ini.</p>
-		<p class="small" data-if="tab == 1">{{ tex_note }}</p>
+	<div class="list tabs-list">
+		<div class="item tab-item" data-class-on="tab == 0" data-event-click="tab(0)">
+			<div class="brush"></div>
+			<div class="ring" data-if="tab == 0"><span class="badge">1</span></div>
+			<img class="sring" data-if="tab != 0" src="gen:pb_ring?s=empty"/>
+			<span class="lbl">Display</span>
+		</div>
+		<div class="item tab-item" data-class-on="tab == 1" data-event-click="tab(1)">
+			<div class="brush"></div>
+			<div class="ring" data-if="tab == 1"><span class="badge">2</span></div>
+			<img class="sring" data-if="tab != 1" src="gen:pb_ring?s=empty"/>
+			<span class="lbl">Graphics</span>
+		</div>
+		<div class="item tab-item" data-class-on="tab == 2" data-event-click="tab(2)">
+			<div class="brush"></div>
+			<div class="ring" data-if="tab == 2"><span class="badge">3</span></div>
+			<img class="sring" data-if="tab != 2" src="gen:pb_ring?s=empty"/>
+			<span class="lbl">Controls</span>
+		</div>
 	</div>
-	<div class="tabs">
-		<img class="gl" data-attr-src="glyph_tab_l" data-event-click="tab(tab - 1)"/>
-		<div class="tab" data-class-on="tab == 0" data-event-click="tab(0)"><div>Display</div></div>
-		<div class="tab" data-class-on="tab == 1" data-event-click="tab(1)"><div>Graphics</div></div>
-		<div class="tab" data-class-on="tab == 2" data-event-click="tab(2)"><div>Controls</div></div>
-		<img class="gl" data-attr-src="glyph_tab_r" data-event-click="tab(tab + 1)"/>
+	<div class="tab-note">
+		<p data-if="tab == 0">The window, the display, vertical sync, and launcher sounds.</p>
+		<p data-if="tab == 1">Internal resolution scale, HDR tone mapping, and picture aspect.</p>
+		<p data-if="tab == 2">Button prompts, input devices, and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings.</p>
+		<p class="small">Press <em>F1</em> or <em>Start + Select</em> in-game to open PC Settings at any time.</p>
+		<p class="small" data-if="tab == 1 &amp;&amp; tex_note != ''">{{ tex_note }}</p>
 	</div>
-	<div data-for="s, i : settings" class="srow setting autofocus" data-attr-index="s.index" data-style-nav-up="i == 0 ? 'none' : 'vertical'" data-style-left="(620 + row_step * i) + 'dp'" data-style-top="(110 + row_pitch * i) + 'dp'" data-style-animation="leaving ? '0.22s cubic-in stair-out-r' : (0.3 + 0.06 * i) + 's cubic-out stair-in-r' + tab">
-		<div class="fill"></div><div class="chev">»</div>
-		<div class="k"><div>{{ s.name }}</div><div class="note">{{ s.note }}</div></div>
-		<span class="v"><span class="arrow" data-event-click="setting(s.index, -1)">‹</span><span class="value" data-style-animation="s.bump">{{ s.value }}</span><span class="arrow" data-event-click="setting(s.index, 1)">›</span></span>
+	<div class="settings-col">
+		<div class="kick">{{ tab == 0 ? 'CHAPTER I · DISPLAY' : tab == 1 ? 'CHAPTER II · GRAPHICS' : 'CHAPTER III · CONTROLS' }}</div>
+		<div data-for="s, i : settings" class="srow setting autofocus" data-attr-index="s.index" data-style-nav-up="i == 0 ? 'none' : 'vertical'" data-style-animation="leaving ? '0.2s cubic-in fade-out' : (0.22 + 0.045 * i) + 's cubic-out rise-r' + tab">
+			<div class="brush"></div>
+			<div class="k"><div class="name">{{ s.name }}</div><div class="note">{{ s.note }}</div></div>
+			<span class="v"><span class="arrow" data-event-click="setting(s.index, -1)">‹</span><span class="value" data-style-animation="s.bump">{{ s.value }}</span><span class="arrow" data-event-click="setting(s.index, 1)">›</span></span>
+		</div>
+		<div class="srow tex" data-if="tab == 1 &amp;&amp; tex_note != ''">
+			<div class="k"><div class="name">Converted textures</div><div class="note">{{ tex_action != '' ? 'Not made yet' : tex_switch == 'Turn on' ? 'Off, kept on disk' : tex_remove ? 'In use' : 'Not available' }}</div></div>
+			<span class="v">
+				<div class="btn sec side" data-if="tex_switch != ''" data-event-click="switch_textures()"><div class="bbrush"></div><span>{{ tex_switch }}</span></div>
+				<div class="btn sec side" data-if="tex_action != ''" data-event-click="convert_textures()"><div class="bbrush"></div><span>{{ tex_action }}</span></div>
+				<div class="btn sec side" data-if="tex_remove" data-event-click="remove_textures()"><div class="bbrush"></div><span>Remove</span></div>
+			</span>
+		</div>
+		<div class="srow tex" data-if="tab == 0">
+			<div class="k"><div class="name">Desktop shortcut</div><div class="note">{{ shortcut_note }}</div></div>
+			<span class="v"><div class="btn sec side" data-event-click="create_shortcut()"><div class="bbrush"></div><span>Create</span></div></span>
+		</div>
 	</div>
-	<div class="srow tex" data-if="tab == 1 &amp;&amp; tex_note != ''" data-style-left="(620 + row_step * settings.size) + 'dp'" data-style-top="(110 + row_pitch * settings.size) + 'dp'" data-style-animation="leaving ? '0.22s cubic-in stair-out-r' : (0.3 + 0.06 * row_count) + 's cubic-out stair-in-r' + tab">
-		<div class="fill"></div>
-		<div class="k"><div>Converted textures</div><div class="note">{{ tex_action != '' ? 'Not made yet' : tex_switch == 'Turn on' ? 'Off, kept on disk' : tex_remove ? 'In use' : 'Not available' }}</div></div>
-		<span class="v">
-			<div class="btn light side" data-if="tex_switch != ''" data-event-click="switch_textures()"><div class="fill"></div><span>{{ tex_switch }}</span></div>
-			<div class="btn light side" data-if="tex_action != ''" data-event-click="convert_textures()"><div class="fill"></div><span>{{ tex_action }}</span></div>
-			<div class="btn light side" data-if="tex_remove" data-event-click="remove_textures()"><div class="fill"></div><span>Remove</span></div>
-		</span>
-	</div>
-	<div class="srow tex" data-if="tab == 0" data-style-left="(620 + row_step * settings.size) + 'dp'" data-style-top="(110 + row_pitch * settings.size) + 'dp'" data-style-animation="leaving ? '0.22s cubic-in stair-out-r' : (0.3 + 0.06 * row_count) + 's cubic-out stair-in-r' + tab">
-		<div class="fill"></div>
-		<div class="k"><div>Desktop shortcut</div><div class="note">{{ shortcut_note }}</div></div>
-		<span class="v" style="width: 90dp; justify-content: flex-end;"><div class="btn light side" data-event-click="create_shortcut()"><div class="fill"></div><span>CREATE</span></div></span>
-	</div>
-	<div class="band">Changes are saved as you make them.</div>
-	<div class="foot">
-		<div class="grow"></div>
+	<div class="folio">Changes save automatically to config/graphics.ini and config/controllers.ini</div>
+	<div class="hints">
 		<div class="hint" key="e"><img class="gl" key="q" data-attr-src="glyph_tab_l"/><img class="gl" data-attr-src="glyph_tab_r"/><span>Section</span></div>
 		<div class="hint" key="change"><img class="gl" data-attr-src="glyph_change"/><span>Change</span></div>
 		<div class="hint" key="back"><img class="gl" data-attr-src="glyph_back"/><span>Back</span></div>

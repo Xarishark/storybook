@@ -28,8 +28,8 @@ typedef struct {                                   /* as pcmenu.c */
 } PcmSprite;
 void pcmenu_gpu(int on); int pcmenu_gpu_scene(int W, int H, PcmSprite *out, int max, int *over_game);
 void *pcmenu_art_pixels(int id, int *w, int *h); int pcmenu_layer_read(int which, void *dst, int w, int h);
-#define PCM_NART 17                                /* pcmenu_art_pixels' ids: 16 pieces of art and a flat pearl (16) */
-#define PCM_NTEX (PCM_NART + 3)                    /* then the hubs layer, the words layer and the ground, of the canvas's size */
+#define PCM_NART 1                                 /* pcmenu_art_pixels' id 0: flat parchment texel */
+#define PCM_NTEX (PCM_NART + 3)                    /* then optional layer 1, the words layer, and the ground, of the canvas's size */
 #define PCM_NSPR 64
 typedef struct { VkImage img; VMem mem; VkImageView view; VkDescriptorSet set; int w, h, ready; } PcmTex;      /* ready: it holds pixels the shaders may read */
 static struct {
@@ -74,8 +74,8 @@ static const char k_pcm_fs[] =
     "    if (pc.ann.y > 0.0) { float rr = dot(d, d); if (rr < pc.ann.x * pc.ann.x || rr > pc.ann.y * pc.ann.y) discard; }\n"
     "    float x = floor(gl_FragCoord.x), y = floor(gl_FragCoord.y);\n"
     "    if (pc.band.y > pc.band.x && (y < pc.band.x || y >= pc.band.y)) discard;\n"
-    "    if (pc.clip.y != 0.0) { float e = floor(pc.clip.x + y * 0.4040); if (pc.clip.y > 0.0 ? x >= e : x < e) discard; }\n"
-    "    if (pc.clip2.y != 0.0) { float e = floor(pc.clip2.x + y * 0.4040); if (pc.clip2.y > 0.0 ? x >= e : x < e) discard; }\n"
+    "    if (pc.clip.y != 0.0) { float e = floor(pc.clip.x); if (pc.clip.y > 0.0 ? x >= e : x < e) discard; }\n"
+    "    if (pc.clip2.y != 0.0) { float e = floor(pc.clip2.x); if (pc.clip2.y > 0.0 ? x >= e : x < e) discard; }\n"
     "    o_col = texture(u_pic, v_uv) * pc.alpha;\n"
     "}\n";
 typedef struct { float c[2], h[2], rot[2], view[2], ann[2], clip[2], clip2[2], band[2], alpha, pad; } PcmPush;

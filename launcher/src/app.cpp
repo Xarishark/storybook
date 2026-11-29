@@ -19,23 +19,23 @@ namespace {
 // the layout size of every screen, in dp; the window scales it (rescale)
 constexpr float LAYOUT_W = 1280, LAYOUT_H = 800;
 
-// the build's steps as five rows a player follows, and how much of the whole build each step is (about)
+// the build's steps as five picture-book rows, and how much of the whole build each step is (about)
 struct Group { const char *num, *name, *note; std::vector<std::string> steps; };
 const std::vector<Group>& groups()
 {
 	static const std::vector<Group> g = {
-		{"I", "Check your dump", "Tools, version and every data file", {"deps", "verify"}},
-		{"II", "Unpack and apply mods", "Code files and your code mods", {"convert", "mods"}},
-		{"III", "Translate the code", "Switch code to portable C", {"tables", "lift"}},
-		{"IV", "Compile", "The longest step", {"compile"}},
-		{"V", "Link and finish", "The game library and its self-test", {"link", "check"}},
+		{"1", "Read the dump", "Tools, version and game files", {"deps", "verify"}},
+		{"2", "Unpack and mods", "Code files and your code mods", {"convert", "mods"}},
+		{"3", "Lift the code", "Switch code to portable C", {"tables", "lift"}},
+		{"4", "Compile", "The longest step", {"compile"}},
+		{"5", "Link and finish", "The game library and runtime", {"link", "check"}},
 	};
 	return g;
 }
 float weight(const std::string& step)
 {
-	static const std::vector<std::pair<std::string, float>> w = {{"deps", 1}, {"verify", 6}, {"convert", 1}, {"mods", 1}, {"tables", 4},
-		{"lift", 20}, {"compile", 47}, {"link", 18}, {"check", 2}};
+	static const std::vector<std::pair<std::string, float>> w = {{"deps", 1}, {"verify", 4}, {"convert", 2}, {"mods", 1}, {"tables", 3},
+		{"lift", 14}, {"compile", 62}, {"link", 11}, {"check", 2}};
 	for (auto& [s, v] : w)
 		if (s == step)
 			return v / 100.f;
@@ -50,45 +50,60 @@ int step_index(const std::string& step)
 const char* phase_of(const std::string& step)
 {
 	static const std::vector<std::pair<std::string, const char*>> p = {{"deps", "checking tools"}, {"verify", "checking your dump"},
-		{"convert", "unpacking"}, {"mods", "applying mods"}, {"tables", "reading the SDK"}, {"lift", "translating"},
-		{"compile", "compiling"}, {"link", "linking"}, {"check", "self-testing"}};
+		{"convert", "unpacking"}, {"mods", "applying mods"}, {"tables", "reading the SDK"}, {"lift", "lifting code"},
+		{"compile", "compiling"}, {"link", "linking"}, {"check", "finishing"}};
 	for (auto& [s, v] : p)
 		if (s == step)
 			return v;
 	return "working";
 }
+std::string upper_str(std::string s)
+{
+	for (char& ch : s)
+		ch = char(std::toupper(static_cast<unsigned char>(ch)));
+	return s;
+}
+bool has_pkg_ext(const std::string& path)
+{
+	const size_t dot = path.rfind('.');
+	if (dot == std::string::npos)
+		return false;
+	std::string ext = path.substr(dot);
+	for (char& ch : ext)
+		ch = char(std::tolower(static_cast<unsigned char>(ch)));
+	return ext == ".xci" || ext == ".nsp";
+}
 
 struct SettingDef {
 	const char *key, *name, *note;
-	std::vector<std::pair<const char*, const char*>> options;   // value in the file, what the screen shows
-	int tab = 0;                                                // the section of the settings screen: 0 Display, 1 Graphics, 2 Controls
-	const char *dflt = nullptr;                                 // the reader's value when the key is not in the file; else the first option
+	std::vector<std::pair<const char*, const char*>> options;
+	int tab = 0;
+	const char *dflt = nullptr;
 	const char *file = "/graphics.ini", *section = "";
 };
-// The rows, names and values of the game's own PC settings panel (runtime/pcmenu.c), in its order, so the two read alike.
 const std::vector<SettingDef>& setting_defs()
 {
 	static const std::vector<SettingDef> d = {
-		{"window", "Display mode", "Windowed, or the monitor the window is on", {{"windowed", "Windowed"}, {"borderless", "Borderless"}, {"fullscreen", "Fullscreen"}}, 0},
-		{"size", "Window size", "The window in windowed mode",     // the file's width and height (read_setting)
+		{"window", "Display mode", "Windowed, borderless, or fullscreen", {{"windowed", "Windowed"}, {"borderless", "Borderless"}, {"fullscreen", "Fullscreen"}}, 0},
+		{"size", "Window size", "The window in windowed mode",
 			{{"1280x720", "1280 × 720"}, {"1600x900", "1600 × 900"}, {"1920x1080", "1920 × 1080"}, {"2560x1440", "2560 × 1440"}, {"3840x2160", "3840 × 2160"}}, 0},
 		{"vsync", "Vertical sync", "Auto locks to a multiple of the target rate",
 			{{"auto", "Auto"}, {"display", "Display"}, {"clock", "Clock"}, {"off", "Off"}, {"on", "On"}, {"mailbox", "Mailbox"}}, 0},
 		{"frame_rate", "Frame rate", "60 to 960 fps (any integer in graphics.ini); next start",
 			{{"60", "60 fps"}, {"90", "90 fps"}, {"120", "120 fps"}, {"144", "144 fps"}, {"165", "165 fps"}, {"180", "180 fps"},
 			 {"240", "240 fps"}, {"360", "360 fps"}, {"480", "480 fps"}, {"720", "720 fps"}, {"960", "960 fps"}}, 0},
-		{"cutscene_fps", "Cutscene frame rate", "30 or 60 fps when frame rate is 60; matches target above 60",
+		{"cutscene_fps", "Cutscene frame rate", "30 or 60 fps at 60 fps; matches target above 60",
 			{{"30", "30 fps"}, {"60", "60 fps"}}, 0},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
-		{"sounds", "Launcher sounds", "Soft ticks as you move through these screens", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
+		{"sounds", "Launcher sounds", "Soft ticks as you move through these pages", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
 		{"resolution_scale", "Internal resolution", "What the game renders at, times its own size",
 			{{"0.4", "0.4 ×"}, {"0.5", "0.5 ×"}, {"0.6", "0.6 ×"}, {"0.75", "0.75 ×"}, {"0.8", "0.8 ×"}, {"1.0", "1.0 ×"}, {"1.2", "1.2 ×"}, {"1.6", "1.6 ×"}, {"2.0", "2.0 ×"}, {"2.4", "2.4 ×"}, {"3.0", "3.0 ×"}},
 			1, "1.0"},
-		{"hdr", "HDR", "Auto follows the desktop's HDR; lights go above white", {{"auto", "Auto"}, {"off", "Off"}, {"on", "On"}}, 1},
+		{"hdr", "HDR", "Auto follows the desktop's HDR; highlights go above white", {{"auto", "Auto"}, {"off", "Off"}, {"on", "On"}}, 1},
 		{"hdr_format", "HDR format", "HDR10 (10-bit PQ) or scRGB (16-bit linear float)", {{"hdr10", "HDR10"}, {"scrgb", "scRGB"}}, 1},
 		{"hdr_paper_white", "HDR white", "The game's white with HDR on; Auto is the desktop's",
 			{{"auto", "Auto"}, {"100", "100 nits"}, {"150", "150 nits"}, {"200", "200 nits"}, {"250", "250 nits"}, {"300", "300 nits"}, {"400", "400 nits"}}, 1},
-		{"hdr_peak", "HDR peak", "Your monitor's peak brightness, for the scene's lights",
+		{"hdr_peak", "HDR peak", "Your monitor's peak brightness, for bright highlights",
 			{{"auto", "Auto"}, {"400", "400 nits"}, {"600", "600 nits"}, {"800", "800 nits"}, {"1000", "1000 nits"}, {"1500", "1500 nits"}, {"2000", "2000 nits"}, {"4000", "4000 nits"}}, 1},
 		{"hdr_gamma", "HDR gamma", "Gamma 2.2 (deep blacks) or sRGB (lighter darks)", {{"2.2", "Gamma 2.2"}, {"srgb", "sRGB"}}, 1},
 		{"aspect", "Picture fit", "Keep the picture's shape, or fill the window", {{"keep", "Keep shape"}, {"stretch", "Stretch"}}, 1},
@@ -122,7 +137,6 @@ int option_index(const SettingDef& d, const std::string& value)
 			return int(i);
 	return -1;
 }
-// a value's first two numbers (1.4; 1366x768; 16:10), false when it starts with none (auto, game)
 bool numbers(const char* s, double& a, double& b)
 {
 	char* e = nullptr;
@@ -131,8 +145,6 @@ bool numbers(const char* s, double& a, double& b)
 	return e != s;
 }
 bool before(double a0, double a1, double b0, double b1) { return a0 < b0 || (a0 == b0 && a1 < b1); }
-// the option a press goes to. From a value not in the list (another version's, or the file edited by hand) the nearest
-// one that way by its numbers (1.4 -> 1.2 or 1.6, 1280x800 -> 1280x720 or 1600x900); past the ends it wraps, as the list does
 int next_option(const SettingDef& d, const std::string& value, int dir)
 {
 	const int n = int(d.options.size());
@@ -146,12 +158,11 @@ int next_option(const SettingDef& d, const std::string& value, int dir)
 			best = k, b0 = o0, b1 = o1;
 	return best >= 0 ? best : dir > 0 ? 0 : n - 1;
 }
-// a row's value in its file. Window size is two keys there, width and height (runtime/pcmenu.c's A_SIZE does the same)
 std::string read_setting(const std::string& config, const SettingDef& d)
 {
 	const std::string ini = config + d.file;
 	if (!std::strcmp(d.key, "size"))
-		return ini_get(ini, "", "width", "1280") + "x" + ini_get(ini, "", "height", "720");   // gfx_options.c's defaults
+		return ini_get(ini, "", "width", "1280") + "x" + ini_get(ini, "", "height", "720");
 	return ini_get(ini, d.section, d.key, default_value(d));
 }
 void write_setting(const std::string& config, const SettingDef& d, const std::string& value)
@@ -173,8 +184,6 @@ std::string minutes(double s)
 	return b;
 }
 
-// converted textures (a BC7 pack of the game's ASTC textures, runtime/tex_pack.c): off until the game's build tool has a
-// `textures` command that makes the pack; the sizes below are the first game's and want measuring again
 const bool TEXTURES = false;
 const double TEX_NEED = 19.5e9;
 double folder_bytes(const std::string& dir)
@@ -187,10 +196,41 @@ double folder_bytes(const std::string& dir)
 	return used;
 }
 
-// why BuildRunner::start failed: a checkout where wtbuild was never built is told how to build it
 const char* start_error(const std::string& repo)
 {
 	return build_command(repo, "setup").empty() ? NO_BUILD_TOOL : "The build tool cannot be started.";
+}
+
+void write_bmp_rgba(const char* path, const uint8_t* rgba, int w, int h, bool bgra)
+{
+	FILE* f = std::fopen(path, "wb");
+	if (!f)
+		return;
+	const uint32_t row = (uint32_t(w) * 3 + 3) & ~3u;
+	const uint32_t size = 54 + row * uint32_t(h);
+	uint8_t hd[54] = {'B', 'M'};
+	std::memcpy(hd + 2, &size, 4);
+	uint32_t off = 54, bih = 40;
+	std::memcpy(hd + 10, &off, 4);
+	std::memcpy(hd + 14, &bih, 4);
+	std::memcpy(hd + 18, &w, 4);
+	std::memcpy(hd + 22, &h, 4);
+	hd[26] = 1;
+	hd[28] = 24;
+	std::fwrite(hd, 1, 54, f);
+	std::vector<uint8_t> line(row, 0);
+	for (int y = h - 1; y >= 0; y--)
+	{
+		const uint8_t* s = rgba + size_t(y) * size_t(w) * 4;
+		for (int x = 0; x < w; x++)
+		{
+			line[size_t(x) * 3 + 0] = bgra ? s[x * 4 + 0] : s[x * 4 + 2];
+			line[size_t(x) * 3 + 1] = s[x * 4 + 1];
+			line[size_t(x) * 3 + 2] = bgra ? s[x * 4 + 2] : s[x * 4 + 0];
+		}
+		std::fwrite(line.data(), 1, row, f);
+	}
+	std::fclose(f);
 }
 
 } // namespace
@@ -205,7 +245,7 @@ bool App::init(int argc, char** argv)
 		else if (!std::strcmp(argv[i], "--play"))
 			want_play = play_only = true;
 	if (returned_code == PROGRAM_SWITCH_EXIT)
-	{                                            // the game ended with nn::oe::ExecuteProgram: the program it asked for, now
+	{
 		const int p = program_switch_target(paths);
 		if (p >= 0)
 			program = p, after_switch = want_play = true;
@@ -220,14 +260,20 @@ bool App::init(int argc, char** argv)
 		return false;
 	SetupState st = SetupState::read(paths.build);
 	dump = st.dump;
-	model.DirtyVariable("dump");            // (the folder box was made when the model was, still empty)
+	keys_path = st.keys;
+	update_dump_kind();
+	model.DirtyVariable("dump");
+	model.DirtyVariable("keys_path");
 	refresh_title();
 	refresh_build();
 	update::check(paths);
-	if (const char* t = std::getenv("LAUNCHER_TAB"))       // test aid: the settings' section
+	if (const char* t = std::getenv("LAUNCHER_TAB"))
+	{
 		tab = std::atoi(t) % 3;
-	if (const char* s = std::getenv("LAUNCHER_SCREEN"))    // test aid: start on another screen (setup, build, mods, settings)
-		go(s);
+		model.DirtyVariable("tab");
+	}
+	if (const char* s = std::getenv("LAUNCHER_SCREEN"))
+		go_now(s);
 	return true;
 }
 
@@ -244,9 +290,9 @@ bool App::create_window()
 		w = int(w * f);
 		h = int(h * f);
 	}
-	// a Vulkan window: the game makes its own Vulkan surface on it after the launcher lets go (runtime/display.c)
+	if (std::getenv("LAUNCHER_SHOT"))
+		w = int(LAYOUT_W), h = int(LAYOUT_H);
 #ifdef __APPLE__
-	// macOS: the screens are drawn with Metal (SDL's GPU API has no Vulkan there), and the game makes a window of its own
 	const SDL_WindowFlags api = SDL_WINDOW_METAL;
 	const SDL_GPUShaderFormat shaders = SDL_GPU_SHADERFORMAT_MSL;
 #else
@@ -266,8 +312,6 @@ bool App::create_window()
 		std::fprintf(stderr, "launcher: no Vulkan device for the launcher's screens: %s\n", SDL_GetError());
 		return false;
 	}
-	// mailbox when there is one, as the game does (runtime/nvn_vk.c): KWin 6.8 gave a FIFO window 20 frames a second
-	// (vkcube too). Mailbox does not wait for the display, so run() keeps the frames to its refresh
 	if (SDL_WindowSupportsGPUPresentMode(gpu, window, SDL_GPU_PRESENTMODE_MAILBOX))
 		SDL_SetGPUSwapchainParameters(gpu, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, SDL_GPU_PRESENTMODE_MAILBOX);
 	return true;
@@ -281,7 +325,6 @@ bool App::create_ui()
 	Rml::SetRenderInterface(render.get());
 	Rml::SetTextInputHandler(&ime);
 	Rml::Initialise();
-	// by file, with the family named here: the files of one family do not all carry the same family name
 	struct Font { const char *file, *family; Rml::Style::FontStyle style; int weight; };
 	const Font fonts[] = {
 		{"Marcellus-Regular.ttf", "Marcellus", Rml::Style::FontStyle::Normal, 400},
@@ -298,7 +341,7 @@ bool App::create_ui()
 			std::fprintf(stderr, "launcher: font %s missing\n", f.file);
 			continue;
 		}
-		font_data.emplace_back(static_cast<Rml::byte*>(bytes), static_cast<Rml::byte*>(bytes) + size);   // RmlUi keeps using it
+		font_data.emplace_back(static_cast<Rml::byte*>(bytes), static_cast<Rml::byte*>(bytes) + size);
 		SDL_free(bytes);
 		Rml::LoadFontFace({font_data.back().data(), font_data.back().size()}, f.family, f.style, Rml::Style::FontWeight(f.weight), f.weight == 400);
 	}
@@ -350,6 +393,12 @@ void App::bind_model()
 		h.RegisterMember("tag", &MenuRow::tag);
 		h.RegisterMember("dim", &MenuRow::dim);
 	}
+	if (auto h = c.RegisterStruct<InfoRow>())
+	{
+		h.RegisterMember("label", &InfoRow::label);
+		h.RegisterMember("value", &InfoRow::value);
+		h.RegisterMember("lit", &InfoRow::lit);
+	}
 	if (auto h = c.RegisterStruct<SettingRow>())
 	{
 		h.RegisterMember("name", &SettingRow::name);
@@ -363,21 +412,27 @@ void App::bind_model()
 	c.RegisterArray<std::vector<ModRow>>();
 	c.RegisterArray<std::vector<SettingRow>>();
 	c.RegisterArray<std::vector<MenuRow>>();
+	c.RegisterArray<std::vector<InfoRow>>();
 	c.RegisterArray<std::vector<Rml::String>>();
 	c.Bind("screen", &screen);
 	c.Bind("built", &built);
 	c.Bind("menu", &menu);
+	c.Bind("title_focus", &title_focus);
+	c.Bind("right_kick", &right_kick);
+	c.Bind("right_title", &right_title);
+	c.Bind("right_desc", &right_desc);
+	c.Bind("right_rows", &right_rows);
 	c.Bind("version", &version);
 	c.Bind("app_name", &app_name);
 	c.Bind("stale", &stale);
-	c.Bind("hour_deg", &hour_deg);
-	c.Bind("minute_deg", &minute_deg);
 	c.Bind("status_bad", &status_bad);
 	c.Bind("status_title", &status_title);
 	c.Bind("status_line", &status_line);
 	c.Bind("footer_info", &footer_info);
 	c.Bind("update_tag", &update_tag);
 	c.Bind("dump", &dump);
+	c.Bind("keys_path", &keys_path);
+	c.Bind("dump_is_pkg", &dump_is_pkg);
 	c.Bind("checking", &checking);
 	c.Bind("verified", &verified);
 	c.Bind("move_dump", &move_dump);
@@ -389,8 +444,10 @@ void App::bind_model()
 	c.Bind("progress", &progress);
 	c.Bind("percent", &percent);
 	c.Bind("phase", &phase);
+	c.Bind("phase_upper", &phase_upper);
 	c.Bind("build_aside", &build_aside);
 	c.Bind("build_line", &build_line);
+	c.Bind("forest_src", &forest_src);
 	c.Bind("show_log", &show_log);
 	c.Bind("build_error", &build_error);
 	c.Bind("steps", &steps);
@@ -401,8 +458,6 @@ void App::bind_model()
 	c.Bind("mods_rebuild", &mods_rebuild);
 	c.Bind("settings", &settings);
 	c.Bind("tab", &tab);
-	c.Bind("row_step", &row_step);
-	c.Bind("row_pitch", &row_pitch);
 	c.Bind("row_count", &row_count);
 	c.Bind("leaving", &leaving);
 	c.Bind("tex_note", &tex_note);
@@ -410,13 +465,14 @@ void App::bind_model()
 	c.Bind("tex_switch", &tex_switch);
 	c.Bind("tex_remove", &tex_remove);
 	c.Bind("shortcut_note", &shortcut_note);
-	// footer hints: by the label on the button, as confirm and back in handle() go
-	c.BindFunc("glyph_ok", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=enter&c=26222f" : prompts == 2 ? "gen:glyph?n=cross&c=26222f" : "gen:glyph?n=a&c=26222f"); });
-	c.BindFunc("glyph_back", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=esc&c=26222f" : prompts == 2 ? "gen:glyph?n=circle&c=26222f" : "gen:glyph?n=b&c=26222f"); });
-	// the settings' sections (Q / E, the shoulder buttons) and a row's value (the arrow keys, the d-pad)
-	c.BindFunc("glyph_tab_l", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=key&t=Q&c=26222f" : prompts == 1 ? "gen:glyph?n=bumper&t=L&c=26222f" : prompts == 2 ? "gen:glyph?n=bumper&t=L1&c=26222f" : "gen:glyph?n=bumper&t=LB&c=26222f"); });
-	c.BindFunc("glyph_tab_r", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=key&t=E&c=26222f" : prompts == 1 ? "gen:glyph?n=bumper&t=R&c=26222f" : prompts == 2 ? "gen:glyph?n=bumper&t=R1&c=26222f" : "gen:glyph?n=bumper&t=RB&c=26222f"); });
-	c.BindFunc("glyph_change", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=arrows&c=26222f" : "gen:glyph?n=dpad&c=26222f"); });
+	// footer hints in slate ink (#46586e)
+	c.BindFunc("glyph_ok", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=enter&c=46586e" : prompts == 2 ? "gen:glyph?n=cross&c=46586e" : "gen:glyph?n=a&c=46586e"); });
+	c.BindFunc("glyph_back", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=esc&c=46586e" : prompts == 2 ? "gen:glyph?n=circle&c=46586e" : "gen:glyph?n=b&c=46586e"); });
+	c.BindFunc("glyph_tab_l", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=key&t=Q&c=46586e" : prompts == 1 ? "gen:glyph?n=bumper&t=L&c=46586e" : prompts == 2 ? "gen:glyph?n=bumper&t=L1&c=46586e" : "gen:glyph?n=bumper&t=LB&c=46586e"); });
+	c.BindFunc("glyph_tab_r", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=key&t=E&c=46586e" : prompts == 1 ? "gen:glyph?n=bumper&t=R&c=46586e" : prompts == 2 ? "gen:glyph?n=bumper&t=R1&c=46586e" : "gen:glyph?n=bumper&t=RB&c=46586e"); });
+	c.BindFunc("glyph_change", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=arrows&c=46586e" : "gen:glyph?n=dpad&c=46586e"); });
+	c.BindFunc("badge_ok", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "›" : prompts == 2 ? "×" : "A"); });
+
 	auto arg_int = [](const Rml::VariantList& a, size_t i) { return i < a.size() ? a[i].Get<int>() : 0; };
 	c.BindEventCallback("go", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& a) {
 		if (!a.empty())
@@ -435,12 +491,12 @@ void App::bind_model()
 			if (!runner.running())
 				update::start(paths);
 			else
-				go(job == Job::verify ? "setup" : "build");   // not over a job that runs: the job, as Play shows it
+				go(job == Job::verify ? "setup" : "build");
 		}
 		else if (act == "quit")
 			running = false;
 		else
-			go(act == "build" && runner.running() && job == Job::verify ? "setup" : act);   // (a dump check shows on the dump screen)
+			go(act == "build" && runner.running() && job == Job::verify ? "setup" : act);
 	});
 	c.BindEventCallback("update", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
 		if (!runner.running())
@@ -452,7 +508,6 @@ void App::bind_model()
 	c.BindEventCallback("switch_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { switch_textures(); });
 	c.BindEventCallback("remove_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { remove_textures(); });
 	c.BindEventCallback("create_shortcut", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-		// the release's own launcher at the top, which an update keeps in place; a checkout without one: this program
 		std::string top = paths.repo + "/" LAUNCHER_NAME WT_EXE, said;
 		const char* desktop = SDL_GetUserFolder(SDL_FOLDER_DESKTOP);
 		create_shortcut(desktop ? desktop : "", is_program(top) ? top : paths.self, paths.ui + "/img/icon.png", &said);
@@ -460,6 +515,8 @@ void App::bind_model()
 		model.DirtyVariable("shortcut_note");
 	});
 	c.BindEventCallback("browse", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { browse(); });
+	c.BindEventCallback("browse_pkg", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { browse_pkg(); });
+	c.BindEventCallback("browse_keys", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { browse_keys(); });
 	c.BindEventCallback("check_dump", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { check_dump(); });
 	c.BindEventCallback("toggle_move", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
 		move_dump = !move_dump;
@@ -470,7 +527,7 @@ void App::bind_model()
 			return;
 		accept_modified = !accept_modified;
 		model.DirtyVariable("accept_modified");
-		check_dump();    // the verdict depends on it
+		check_dump();
 	});
 	c.BindEventCallback("start_build", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { start_build(); });
 	c.BindEventCallback("stop_build", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { runner.stop(); });
@@ -482,7 +539,7 @@ void App::bind_model()
 		SetupState st = SetupState::read(paths.build);
 		std::string dir = st.mods_dir.empty() ? paths.mods : st.mods_dir;
 		make_dir(dir);
-		SDL_OpenURL(((dir[0] == '/' ? "file://" : "file:///") + dir).c_str());   // file:///C:/... on Windows
+		SDL_OpenURL(((dir[0] == '/' ? "file://" : "file:///") + dir).c_str());
 	});
 	c.BindEventCallback("toggle_mod", [this, arg_int](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& a) { toggle_mod(arg_int(a, 0)); });
 	c.BindEventCallback("setting", [this, arg_int](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& a) {
@@ -494,11 +551,10 @@ void App::bind_model()
 int App::run()
 {
 	double drawn_at = 0;
-	bool input = false;                          // since the last frame: drawn at the next refresh, not after the idle wait
+	bool input = false;
 	while (running)
 	{
 		SDL_Event ev;
-		// one frame per display refresh: an animation asks RmlUi for the next frame at once, and mailbox does not wait
 		const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
 		const double frame = 1 / double(mode && mode->refresh_rate > 0 ? mode->refresh_rate : 60);
 		const int due = std::max(0, int(std::ceil((drawn_at + frame - now_seconds()) * 1000)));
@@ -511,7 +567,7 @@ int App::run()
 				handle(ev);
 		}
 		tick();
-		std::string tag, message;    // --play waits up to 5 s for the update check: an update keeps the launcher open (play())
+		std::string tag, message;
 		if (want_play && (!play_only || after_switch || SDL_GetTicks() >= 5000 || update::state(tag, message) != update::State::checking))
 		{
 			want_play = false;
@@ -524,7 +580,7 @@ int App::run()
 		draw();
 	}
 	if (runner.running())
-		runner.stop();                       // the build resumes from this step next time
+		runner.stop();
 	release_window();
 	SDL_DestroyWindow(window);
 	SDL_Quit();
@@ -534,7 +590,6 @@ int App::run()
 	return 0;
 }
 
-// the control an element is in or is (a row around its arrows, a button), or none
 static Rml::Element* control_of(Rml::Element* e)
 {
 	while (e && e->GetComputedValues().tab_index() != Rml::Style::TabIndex::Auto)
@@ -545,7 +600,7 @@ static Rml::Element* control_of(Rml::Element* e)
 void App::draw()
 {
 	ctx->Update();
-	const bool placed = want_focus;              // a screen or a tab opened: its own sound, not a move's
+	const bool placed = want_focus;
 	if (want_focus)
 	{
 		want_focus = false;
@@ -553,10 +608,20 @@ void App::draw()
 		ctx->Update();
 	}
 	if (Rml::Element* f = control_of(ctx->GetFocusElement()); f != last_focus)
-	{                                            // keys, d-pad and hover all move the focus: one tick for each (issue 141)
+	{
 		if (f && !placed)
 			sound(0);
-		last_focus = f;                          // compared only, never used: the element may be gone by then
+		last_focus = f;
+		if (f && screen == "title" && f->HasAttribute("menu-idx"))
+		{
+			const int idx = f->GetAttribute<int>("menu-idx", 0);
+			if (idx != title_focus && idx >= 0 && idx < int(menu.size()))
+			{
+				title_focus = idx;
+				update_title_right();
+				ctx->Update();
+			}
+		}
 	}
 	SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(gpu);
 	if (!cmd)
@@ -568,16 +633,74 @@ void App::draw()
 		SDL_CancelGPUCommandBuffer(cmd);
 		return;
 	}
+	const char* shot = std::getenv("LAUNCHER_SHOT");
+	const bool capture = shot && *shot && frames_drawn >= 28;
+	SDL_GPUTexture* off = nullptr;
+	SDL_GPUTextureFormat fmt = SDL_GetGPUSwapchainTextureFormat(gpu, window);
+	if (capture)
+	{
+		SDL_GPUTextureCreateInfo ti{};
+		ti.type = SDL_GPU_TEXTURETYPE_2D;
+		ti.format = fmt;
+		ti.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+		ti.width = w;
+		ti.height = h;
+		ti.layer_count_or_depth = 1;
+		ti.num_levels = 1;
+		off = SDL_CreateGPUTexture(gpu, &ti);
+	}
+	SDL_GPUTexture* draw_tgt = off ? off : target;
 	SDL_GPUColorTargetInfo clear{};
-	clear.texture = target;
-	clear.clear_color = {238 / 255.f, 237 / 255.f, 242 / 255.f, 1};   // pearl, the screens' ground
+	clear.texture = draw_tgt;
+	clear.clear_color = {238 / 255.f, 235 / 255.f, 227 / 255.f, 1}; // warm parchment paper #eeebe3
 	clear.load_op = SDL_GPU_LOADOP_CLEAR;
 	clear.store_op = SDL_GPU_STOREOP_STORE;
 	SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &clear, 1, nullptr));
-	render->BeginFrame(cmd, target, w, h);
+	render->BeginFrame(cmd, draw_tgt, w, h);
 	ctx->Render();
 	render->EndFrame();
+	if (off)
+	{
+		SDL_GPUTransferBufferCreateInfo tbi{};
+		tbi.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+		tbi.size = w * h * 4;
+		SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(gpu, &tbi);
+		if (tb)
+		{
+			SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
+			SDL_GPUTextureRegion src{};
+			src.texture = off;
+			src.w = w;
+			src.h = h;
+			src.d = 1;
+			SDL_GPUTextureTransferInfo dst{};
+			dst.transfer_buffer = tb;
+			dst.pixels_per_row = w;
+			dst.rows_per_layer = h;
+			SDL_DownloadFromGPUTexture(cp, &src, &dst);
+			SDL_EndGPUCopyPass(cp);
+			SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+			if (fence)
+			{
+				SDL_WaitForGPUFences(gpu, true, &fence, 1);
+				SDL_ReleaseGPUFence(gpu, fence);
+			}
+			if (void* map = SDL_MapGPUTransferBuffer(gpu, tb, false))
+			{
+				const bool bgra = fmt == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || fmt == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
+				write_bmp_rgba(shot, static_cast<const uint8_t*>(map), int(w), int(h), bgra);
+				SDL_UnmapGPUTransferBuffer(gpu, tb);
+			}
+			SDL_ReleaseGPUTransferBuffer(gpu, tb);
+		}
+		else
+			SDL_SubmitGPUCommandBuffer(cmd);
+		SDL_ReleaseGPUTexture(gpu, off);
+		running = false;
+		return;
+	}
 	SDL_SubmitGPUCommandBuffer(cmd);
+	frames_drawn++;
 }
 
 void App::rescale()
@@ -585,7 +708,6 @@ void App::rescale()
 	int pw = 0, ph = 0;
 	SDL_GetWindowSizeInPixels(window, &pw, &ph);
 	ctx->SetDimensions({pw, ph});
-	// the screens are laid out for 1280 x 800 dp and grow and shrink with the window, as a game's menus do
 	ctx->SetDensityIndependentPixelRatio(std::max(0.25f, std::min(pw / LAYOUT_W, ph / LAYOUT_H)));
 }
 
@@ -595,7 +717,7 @@ void App::focus_first()
 	if (!doc)
 		return;
 	Rml::ElementList list;
-	doc->GetElementsByClassName(list, "autofocus");                // the other screens' are there too, hidden (data-if)
+	doc->GetElementsByClassName(list, "autofocus");
 	for (Rml::Element* e : list)
 		if (e->IsVisible(true) && e->Focus(true))
 			return;
@@ -623,7 +745,7 @@ void App::prompts_use(int family)
 	prompts = family;
 	if (model)
 	{
-		for (const char* g : {"glyph_ok", "glyph_back", "glyph_tab_l", "glyph_tab_r", "glyph_change"})
+		for (const char* g : {"glyph_ok", "glyph_back", "glyph_tab_l", "glyph_tab_r", "glyph_change", "badge_ok"})
 			model.DirtyVariable(g);
 	}
 }
@@ -664,7 +786,6 @@ void App::handle(SDL_Event& ev)
 		auto button = SDL_GamepadButton(ev.gbutton.button);
 		SDL_GamepadButtonLabel label = pad ? SDL_GetGamepadButtonLabel(pad, button) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
 		using namespace Rml::Input;
-		// confirm and back by what the button says on it: A / cross, B / circle (A is on the right on a Nintendo pad)
 		if (label == SDL_GAMEPAD_BUTTON_LABEL_A || label == SDL_GAMEPAD_BUTTON_LABEL_CROSS)
 			key(KI_RETURN);
 		else if (label == SDL_GAMEPAD_BUTTON_LABEL_B || label == SDL_GAMEPAD_BUTTON_LABEL_CIRCLE)
@@ -684,7 +805,7 @@ void App::handle(SDL_Event& ev)
 		return;
 	}
 	case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-		if (std::abs(int(ev.gaxis.value)) > 16384)            // past half, as the game: a drifting stick is not use
+		if (std::abs(int(ev.gaxis.value)) > 16384)
 			prompts_use(SDL_GetGamepadFromID(ev.gaxis.which));
 		return;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -696,7 +817,7 @@ void App::handle(SDL_Event& ev)
 	{
 		prompts_use(4);
 		if (Rml::Element* f = ctx->GetFocusElement(); f && f->GetTagName() == "input")
-			typed = true;                        // keys into the dump folder's box: the mouse leaves its focus there (hover_focus)
+			typed = true;
 		Rml::Input::KeyIdentifier k = RmlSDL::ConvertKey(int(ev.key.key));
 		if (k == Rml::Input::KI_ESCAPE)
 		{
@@ -712,15 +833,12 @@ void App::handle(SDL_Event& ev)
 	RmlSDL::InputEventHandler(ctx, window, ev);
 	if (ev.type == SDL_EVENT_MOUSE_MOTION)
 		hover_focus();
-	// a click into the dump folder's box, or an IME's text, is using it too: the mouse leaves its focus there
 	if (Rml::Element* f = ctx->GetFocusElement(); (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_TEXT_INPUT) && f && f->GetTagName() == "input")
 		typed = true;
 	if (ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || ev.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
 		rescale();
 }
 
-// a click on a hint of the bottom row presses its key (issue 197). RmlUi never sees the click: it would move the focus
-// to the hint, and the keys act on the focused control. x: the pointer, in the context's pixels.
 bool App::hint_click(float x)
 {
 	Rml::Element* e = ctx->GetHoverElement();
@@ -732,7 +850,7 @@ bool App::hint_click(float x)
 	const Rml::String k = e->GetAttribute<Rml::String>("key", "");
 	if (k == "back")
 		back();
-	else if (k == "change")                      // one glyph for both ways: its left half steps back, the rest (and the word) on
+	else if (k == "change")
 	{
 		Rml::Element* g = e->GetFirstChild();
 		key(g && x < g->GetAbsoluteOffset(Rml::BoxArea::Border).x + g->GetOffsetWidth() / 2 ? KI_LEFT : KI_RIGHT);
@@ -742,8 +860,6 @@ bool App::hint_click(float x)
 	return true;
 }
 
-// the control under the mouse takes the focus (not shown as the keys' focus), so one row is lit, not the hovered one and
-// the one the keys left, and the keys go on from where the mouse is. Not once the dump folder's box is in use (typed).
 void App::hover_focus()
 {
 	Rml::Element* h = control_of(ctx->GetHoverElement());
@@ -752,18 +868,13 @@ void App::hover_focus()
 		h->Focus(false);
 }
 
-// keys with a meaning of their own here; true when used. The rest go to RmlUi (arrows move the focus: `nav`).
 bool App::key(Rml::Input::KeyIdentifier k)
 {
 	using namespace Rml::Input;
 	Rml::Element* focus = ctx->GetFocusElement();
-	// a click focuses what is under the pointer (a row's arrow, a switch's knob): the keys act for the control around it
 	Rml::Element* control = focus;
 	while (control && control->GetComputedValues().tab_index() != Rml::Style::TabIndex::Auto)
 		control = control->GetParentNode();
-	// a focused button that data-if hid (Stop when the build ends) leaves the focus on its parent, in no control: the keys
-	// that move or press take it back, to the other button of the converted textures' row (its Remove hid itself, or its
-	// words were clicked), else to the screen's first control
 	if (!control || !control->IsVisible(true))
 	{
 		if (k == KI_UP || k == KI_DOWN || k == KI_RETURN || k == KI_NUMPADENTER)
@@ -788,7 +899,7 @@ bool App::key(Rml::Input::KeyIdentifier k)
 		focus->Click();
 		return true;
 	}
-	if ((k == KI_LEFT || k == KI_RIGHT) && control && control->IsClassSet("side"))     // buttons side by side in a row
+	if ((k == KI_LEFT || k == KI_RIGHT) && control && control->IsClassSet("side"))
 	{
 		Rml::Element* e = control;
 		do
@@ -829,7 +940,7 @@ void App::back()
 void App::go(const Rml::String& to)
 {
 	if (to != screen && !screen.empty() && !std::getenv("LAUNCHER_SCREEN"))
-	{                                      // the screen on show leaves first (its animations); tick() opens the next one
+	{
 		next_screen = to;
 		if (!leaving)
 			sound(to == "title" ? 2 : 1);
@@ -852,8 +963,101 @@ void App::go_now(const Rml::String& to)
 		refresh_settings();
 	else if (to == "build")
 		refresh_build();
+	else if (to == "setup")
+		update_dump_kind();
 	model.DirtyVariable("screen");
 	want_focus = true;
+}
+
+void App::update_dump_kind()
+{
+	dump_is_pkg = has_pkg_ext(dump);
+	if (dump_is_pkg && keys_path.empty())
+	{
+		auto argv = build_command(paths.repo, "find-keys");
+		if (!argv.empty())
+		{
+			argv.push_back("--dump");
+			argv.push_back(dump);
+			int code = 1;
+			std::string out = run_capture(argv, paths.repo, &code);
+			while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' '))
+				out.pop_back();
+			if (code == 0 && !out.empty())
+				keys_path = out;
+		}
+	}
+	if (model)
+	{
+		model.DirtyVariable("dump_is_pkg");
+		model.DirtyVariable("keys_path");
+	}
+}
+
+void App::update_title_right()
+{
+	const std::string act = (title_focus >= 0 && title_focus < int(menu.size())) ? menu[size_t(title_focus)].action : "play";
+	right_rows.clear();
+	if (act == "play")
+	{
+		right_kick = "CHAPTER ONE";
+		right_title = "Play";
+		right_desc = status_bad ? status_line : "Open the book where you left off. The game starts from the native copy built from your own dump.";
+		right_rows.push_back({"Your game", stale ? "REBUILD" : status_title, !stale && !status_bad});
+		right_rows.push_back({"Mods", mods_on_count > 0 ? std::to_string(mods_on_count) + " ON" : "NONE", mods_on_count > 0});
+		right_rows.push_back({"Built", when_built_str.empty() ? "NOT YET" : when_built_str, !when_built_str.empty()});
+	}
+	else if (act == "setup")
+	{
+		right_kick = built ? "YOUR COPY" : "FIRST CHAPTER";
+		right_title = built ? "Your Dump" : "Set Up";
+		right_desc = "Point Storybook at your own Bayonetta Origins dump folder (exefs and romfs) or its .xci / .nsp with your console's prod.keys.";
+		right_rows.push_back({"Game copy", built ? "BUILT" : "NOT BUILT", built});
+		right_rows.push_back({"Dump", dump.empty() ? "NOT CHOSEN" : "SET", !dump.empty()});
+	}
+	else if (act == "mods")
+	{
+		right_kick = "CHAPTER TWO";
+		right_title = "Mods";
+		right_desc = "Enable or disable code patches (.pchtxt, .ips) and RomFS data packs stored in your mods folder.";
+		right_rows.push_back({"Active mods", mods_on_count > 0 ? std::to_string(mods_on_count) + " ON" : "NONE", mods_on_count > 0});
+	}
+	else if (act == "settings")
+	{
+		right_kick = "CHAPTER THREE";
+		right_title = "Settings";
+		right_desc = "Adjust display, resolution scale, HDR, prompts and controls. Changes save immediately to graphics.ini and controllers.ini.";
+		right_rows.push_back({"Input", pads.empty() ? "KEYBOARD & MOUSE" : "CONTROLLER", true});
+		right_rows.push_back({"In-game menu", "F1 / START + SELECT", true});
+	}
+	else if (act == "build")
+	{
+		right_kick = "CHAPTER FOUR";
+		right_title = "Rebuild";
+		right_desc = "Re-run the recompilation steps on your dump. Only changed files are compiled again.";
+		right_rows.push_back({"Status", building ? "BUILDING" : built ? "READY" : "NOT BUILT", built});
+	}
+	else if (act == "update")
+	{
+		right_kick = "NEW EDITION";
+		right_title = "Update";
+		right_desc = status_line;
+		right_rows.push_back({"Available", update_tag, true});
+	}
+	else
+	{
+		right_kick = "CLOSE THE BOOK";
+		right_title = "Quit";
+		right_desc = "Close Storybook and return to the desktop.";
+	}
+	if (model)
+	{
+		model.DirtyVariable("title_focus");
+		model.DirtyVariable("right_kick");
+		model.DirtyVariable("right_title");
+		model.DirtyVariable("right_desc");
+		model.DirtyVariable("right_rows");
+	}
 }
 
 void App::refresh_title()
@@ -862,22 +1066,20 @@ void App::refresh_title()
 		file_exists(paths.repo + "/targets/exefs/main.elf");
 	std::string built_version;
 	std::getline(std::ifstream(paths.build + "/" BUILT_VERSION), built_version);
-	// the game is built on the player's PC, so new launcher files (auto-update or unpacked by hand) leave an old game in build/ [issue 22]
-	// CI test builds ("dev-<sha>") are packaged like releases too; only a local source build ("dev build") skips the check [issue 182]
 	stale = built && std::strcmp(WT_VERSION, "dev build") != 0 && built_version != WT_VERSION;
 	status_bad = false;
 	std::string tag, message;
 	const update::State us = update::state(tag, message);
 	update_tag = us == update::State::available || us == update::State::failed ? tag : "";
-	// the message band: one sentence on where things stand
-	std::string when_built;
+
+	when_built_str.clear();
 	if (built)
 	{
 		struct stat st;
 		char when[64] = "";
 		if (stat((paths.build + "/" + GAME_LIB).c_str(), &st) == 0)
 			std::strftime(when, sizeof when, "%e %b", std::localtime(&st.st_mtime));
-		when_built = when[0] == ' ' ? when + 1 : when;
+		when_built_str = when[0] == ' ' ? when + 1 : when;
 	}
 	if (us == update::State::working)
 	{
@@ -904,57 +1106,53 @@ void App::refresh_title()
 	else if (returned_code > 0)
 	{
 		status_bad = true;
-		status_title = "THE GAME STOPPED";
-		status_line = "The game stopped with exit code " + std::to_string(returned_code) + ". Its log is in build/run.";
+		status_title = "STOPPED";
+		status_line = "The game exited with code " + std::to_string(returned_code) + ". Its log is in build/run.";
 	}
 	else if (built && us == update::State::available)
 	{
-		status_title = "UPDATE AVAILABLE";
-		status_line = tag + " is out. Update installs it; Play starts this version.";
+		status_title = "READY";
+		status_line = tag + " is available. Update installs it; Play starts this version.";
 	}
 	else if (built)
 	{
-		status_title = returned_code == 0 ? "WELCOME BACK" : "READY";
+		status_title = "READY";
 		status_line = returned_code == 0 ? "Welcome back." : "Ready to play.";
 	}
 	else
 	{
-		status_title = "NOT BUILT YET";
-		status_line = "Set up the build to play.";
+		status_title = "NOT BUILT";
+		status_line = "Set up your dump to build and play.";
 	}
-	const char* driver = gpu ? SDL_GetGPUDeviceDriver(gpu) : nullptr;
-	int mods_on = 0;
+	mods_on_count = 0;
 	const SetupState st = SetupState::read(paths.build);
 	std::string mods_err;
 	for (const ModEntry& m : list_mods(paths, st.mods_dir.empty() ? paths.mods : st.mods_dir, mods_err))
-		mods_on += m.on;
-	footer_info = std::string(WT_VERSION " · ") + (driver && !std::strcmp(driver, "vulkan") ? "Vulkan" : driver ? driver : "") +
-		(pads.empty() ? " · Keyboard and mouse" : " · Controller connected");
-	if (built)
-	{
-		footer_info += " · Built " + when_built + " from your dump";
-		if (mods_on)
-			footer_info += ", " + std::to_string(mods_on) + (mods_on == 1 ? " mod on" : " mods on");
-	}
-	if (!update_tag.empty() && us == update::State::available)
-		footer_info += " · Update " + update_tag + " available";
+		mods_on_count += m.on;
+
+	footer_info = std::string(APP_NAME " " WT_VERSION " · unofficial · built from your own copy");
 	version = WT_VERSION;
-	// the staircase of bars
+
 	menu.clear();
 	if (built)
-		menu.push_back({"Play", "", "play", false});
+		menu.push_back({"Play", stale ? "REBUILD" : status_title, "play", false});
 	else
-		menu.push_back({"Set up", "", "setup", false});
-	if (!update_tag.empty() && us != update::State::working)
-		menu.push_back({"Update", update_tag, "update", false});
-	menu.push_back({"Mods", "", "mods", false});
+		menu.push_back({"Set Up", "FIRST RUN", "setup", false});
+	menu.push_back({"Mods", mods_on_count > 0 ? std::to_string(mods_on_count) + " ON" : "", "mods", false});
 	menu.push_back({"Settings", "", "settings", false});
 	if (built)
 	{
+		menu.push_back({"Your Dump", "", "setup", false});
 		menu.push_back({"Rebuild", "", "build", false});
-		menu.push_back({"Change dump", "", "setup", false});
 	}
+	if (!update_tag.empty() && us != update::State::working)
+		menu.push_back({"Update", "NEW", "update", false});
 	menu.push_back({"Quit", "", "quit", true});
+
+	if (title_focus >= int(menu.size()))
+		title_focus = 0;
+	update_title_right();
+
 	model.DirtyVariable("built");
 	model.DirtyVariable("stale");
 	model.DirtyVariable("status_bad");
@@ -975,13 +1173,16 @@ void App::refresh_build()
 		progress = runner.to_compile > 0 ? float(runner.compiled) / float(runner.to_compile) : 0;
 		percent = int(progress * 100 + .5f);
 		phase = "converting textures";
+		phase_upper = "CONVERTING";
+		const int bucket = (percent / 2) * 2;
+		forest_src = "gen:pb_forest?p=" + std::to_string(bucket);
 		build_aside = "archive " + std::to_string(runner.compiled) + " of " + std::to_string(runner.to_compile) + " · " + minutes(now_seconds() - runner.started_at) + " so far";
-		build_line = stale ? "Converting textures. Stop it to rebuild; Settings goes on with it later."
-			: "Converting textures. Play stops it; Settings goes on with it later.";
+		build_line = stale ? "Converting textures. Stop it to rebuild; Settings continues later."
+			: "Converting textures. Play stops it; Settings continues later.";
 		log.clear();
-		for (size_t i = runner.lines.size() > 6 ? runner.lines.size() - 6 : 0; i < runner.lines.size(); i++)
+		for (size_t i = runner.lines.size() > 7 ? runner.lines.size() - 7 : 0; i < runner.lines.size(); i++)
 			log.push_back(runner.lines[i]);
-		for (const char* v : {"progress", "percent", "building", "converting", "phase", "build_aside", "build_line", "log", "build_error"})
+		for (const char* v : {"progress", "percent", "building", "converting", "phase", "phase_upper", "forest_src", "build_aside", "build_line", "log", "build_error"})
 			model.DirtyVariable(v);
 		return;
 	}
@@ -1017,14 +1218,15 @@ void App::refresh_build()
 		if (failed)
 		{
 			r.state = "fail";
-			r.right = "Stopped";
+			r.right = "STOPPED";
 		}
 		else if (here)
 		{
 			r.state = "run";
 			if (runner.current == "compile" && runner.to_compile > 0)
-				r.note = std::to_string(runner.compiled) + " of " + std::to_string(runner.to_compile) + " files";
-			r.right = phase_of(runner.current);
+				r.right = std::to_string(runner.compiled) + " / " + std::to_string(runner.to_compile);
+			else
+				r.right = upper_str(phase_of(runner.current));
 		}
 		else if (all_done)
 		{
@@ -1033,41 +1235,45 @@ void App::refresh_build()
 			for (const std::string& s : g.steps)
 				if (runner.took.count(s))
 					t = runner.took.at(s);
-			r.right = g.steps.size() == 1 && !t.empty() ? t : "Done";
+			r.right = !t.empty() ? t : "DONE";
 		}
-		else
-			r.right = run ? "Next" : "";
 		steps.push_back(r);
 	}
-	if (const char* d = std::getenv("LAUNCHER_BUILD_DEMO"))     // test aid: the first n stages done, the next running
+	if (const char* d = std::getenv("LAUNCHER_BUILD_DEMO"))
 	{
 		const int n = std::atoi(d);
 		for (int i = 0; i < int(steps.size()); i++)
+		{
 			steps[i].state = i < n ? "done" : i == n ? "run" : "wait";
-		progress = std::clamp(float(n) / float(steps.size()) + 0.1f, 0.f, 1.f);
+			steps[i].right = i < n ? (i == 0 ? "0:08" : i == 1 ? "0:04" : "0:02") : i == n ? "242 / 448" : "";
+		}
+		progress = std::clamp(float(n) / float(steps.size()) + 0.08f, 0.f, 1.f);
 		percent = int(progress * 100 + .5f);
 	}
 	building = run;
 	converting = false;
-	phase = run ? phase_of(runner.current) : complete ? "ready" : !runner.failed.empty() ? "stopped" : progress > 0 ? "paused" : "not started";
-	build_aside = run ? "step " + std::to_string(std::max(cur, 0) + 1) + " of " + std::to_string(BuildRunner::steps().size()) + " · " + minutes(now_seconds() - runner.started_at) + " so far" : phase;
+	phase = run ? phase_of(runner.current) : complete ? "ready" : !runner.failed.empty() ? "stopped" : progress > 0 ? "paused" : "ready";
+	if (std::getenv("LAUNCHER_BUILD_DEMO"))
+		phase = "compiling";
+	phase_upper = upper_str(phase);
+	const int bucket = (percent / 2) * 2;
+	forest_src = "gen:pb_forest?p=" + std::to_string(bucket);
+	build_aside = run ? "Step " + std::to_string(std::max(cur, 0) + 1) + " of " + std::to_string(BuildRunner::steps().size()) + " · " + minutes(now_seconds() - runner.started_at) + " elapsed"
+		: complete ? "The forest is complete. Your copy is ready to play."
+		: "The forest fills in as the game is built.";
 	if (run)
-	{
-		std::string doing = phase_of(runner.current);
-		doing[0] = char(std::toupper(static_cast<unsigned char>(doing[0])));
-		if (runner.current == "compile" && runner.to_compile > 0)
-			doing += " " + std::to_string(runner.compiled) + " of " + std::to_string(runner.to_compile) + " files";
-		build_line = doing + ". Close the window any time; it resumes.";
-	}
+		build_line = "The forest fills in as the game is built. Close the window any time; it resumes.";
+	else if (std::getenv("LAUNCHER_BUILD_DEMO"))
+		build_line = "The forest fills in as the game is built. Close the window any time; it resumes.";
 	else
-		build_line = complete ? (stale ? "Built by an older version. Rebuild to play." : "Built from your dump. Ready to play.")
-			: !runner.failed.empty() ? "The build stopped. Show the log to see why, then build again." :
-			progress > 0 ? "Paused part way. Build to go on from where it stopped." : "Not built yet.";
+		build_line = complete ? (stale ? "Built by an older version. Rebuild to update." : "Built from your dump. Ready to play.")
+			: !runner.failed.empty() ? "The build stopped. Show the log to see why, then try again."
+			: progress > 0 ? "Paused part way. Build resumes from where it stopped." : "Ready to build from your dump.";
 	log.clear();
 	if (job == Job::build || !runner.lines.empty())
-		for (size_t i = runner.lines.size() > 6 ? runner.lines.size() - 6 : 0; i < runner.lines.size(); i++)
+		for (size_t i = runner.lines.size() > 7 ? runner.lines.size() - 7 : 0; i < runner.lines.size(); i++)
 			log.push_back(runner.lines[i]);
-	for (const char* v : {"progress", "percent", "steps", "building", "converting", "phase", "build_aside", "build_line", "log", "build_error"})
+	for (const char* v : {"progress", "percent", "steps", "building", "converting", "phase", "phase_upper", "forest_src", "build_aside", "build_line", "log", "build_error"})
 		model.DirtyVariable(v);
 }
 
@@ -1086,8 +1292,8 @@ void App::refresh_mods()
 		code_on += m.on && m.code;
 	}
 	mods_error = error;
-	mods_summary = mods.empty() ? "No mods found." : std::to_string(on) + (on == 1 ? " mod on, " : " mods on, ") + std::to_string(code_on) +
-		" of them in code. Changing a code mod rebuilds part of the game.";
+	mods_summary = mods.empty() ? "No mods found yet." : std::to_string(on) + (on == 1 ? " mod on, " : " mods on, ") + std::to_string(code_on) +
+		" in code.";
 	for (const char* v : {"mods", "mods_error", "mods_summary", "mods_rebuild"})
 		model.DirtyVariable(v);
 }
@@ -1105,9 +1311,6 @@ void App::toggle_mod(int index)
 	sound(0);
 }
 
-// bumped: the row just changed, the only one whose value nudges. RmlUi starts an element's animations again whenever a
-// data view that names them is run (its "same value?" test never passes for 'animation'), so only what changed is
-// marked dirty here: the rows' way in names tab and row_count, and those are left alone when a value changes.
 void App::refresh_settings(int bumped)
 {
 	for (int n = 0; n < 64; n++)
@@ -1132,43 +1335,33 @@ void App::refresh_settings(int bumped)
 		}
 		const int b = n < 64 ? bump_count[n] : 0;   // the value nudges the way it went; two names a direction, so a second change the same way starts it again
 		settings.push_back({d.name, d.note, shown, int(n),
-			b == 0 ? Rml::String("none") : Rml::String("0.25s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b")});
+			b == 0 ? Rml::String("none") : Rml::String("0.22s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b")});
 	}
-	// the staircase (rows 500 dp wide from 620 dp) ends 20 dp inside the 1280 dp stage, however many rows a section has.
-	// Rows that step less than the diagonal (22.6 dp a 56 dp row) close in on its rule, 40 dp from the first row's corner:
-	// they come closer together too, so the last stays 12 dp clear (Graphics' nine, the converted textures' row too)
-	const float rows = float(settings.size() + (tab == 0 || (tab == 1 && TEXTURES) ? 1 : 0)), tan22 = 0.4040f;   // Display: the desktop shortcut's row
-	row_step = rows > 1 ? std::min(26.f, 140.f / (rows - 1)) : 26.f;
-	row_pitch = rows > 1 ? std::clamp((row_step + 28.f / (rows - 1)) / tan22, 50.f, 56.f) : 56.f;
 	model.DirtyVariable("settings");
 	if (row_count != int(settings.size()))
 	{
 		row_count = int(settings.size());
 		model.DirtyVariable("row_count");
 	}
-	model.DirtyVariable("row_step");
-	model.DirtyVariable("row_pitch");
 
-	// #54: what the converted textures would cost, before they cost it
 	namespace fs = std::filesystem;
 	const std::string dir = paths.build + "/cache/bc7";
 	std::error_code ec;
 	const double used = folder_bytes(dir), need = TEX_NEED;
 	const double room = double(fs::space(paths.build, ec).available);
 	const bool complete = file_exists(dir + "/complete");
-	// #136: off keeps the folder (on a hard disk its reads starve the game's own loading); the game reads the key at its start
 	const bool on = ini_get(paths.config + "/graphics.ini", "", "bc7_textures", "on") == "on";
 	char note[320];
 	if (complete && !on)
-		std::snprintf(note, sizeof note, "Turned off: %.1f GB kept in build/cache/bc7, and the game decodes textures as it comes to them. Turn them on for a sharper picture and less CPU work.", used / 1e9);
+		std::snprintf(note, sizeof note, "Turned off: %.1f GB kept in build/cache/bc7.", used / 1e9);
 	else if (complete)
-		std::snprintf(note, sizeof note, "In use: %.1f GB in build/cache/bc7. On a hard disk they can freeze cutscenes: turn them off there. Remove them to get the space back.", used / 1e9);
+		std::snprintf(note, sizeof note, "In use: %.1f GB in build/cache/bc7.", used / 1e9);
 	else if (room + used < need)
-		std::snprintf(note, sizeof note, "Needs about %.0f GB free on this drive, and it has %.1f GB.", need / 1e9, room / 1e9);
+		std::snprintf(note, sizeof note, "Needs about %.0f GB free (%.1f GB available).", need / 1e9, room / 1e9);
 	else if (used > 0)
-		std::snprintf(note, sizeof note, "Stopped part way, %.1f GB so far of about 16 GB. Continue, or remove them.", used / 1e9);
+		std::snprintf(note, sizeof note, "Stopped part way, %.1f GB so far.", used / 1e9);
 	else
-		std::snprintf(note, sizeof note, "Normally made after a build. Takes about 16 GB of disk (%.0f GB free), 16 minutes on 4 cores, roughly 33 on a Steam Deck. Less CPU work while playing, a sharper picture.", room / 1e9);
+		std::snprintf(note, sizeof note, "Optional BC7 texture pack (%.0f GB free).", room / 1e9);
 	tex_note = TEXTURES ? note : "";
 	tex_action = !TEXTURES || !built || complete || room + used < need ? "" : used > 0 ? "CONTINUE" : "CONVERT";
 	tex_remove = TEXTURES && used > 0;
@@ -1193,49 +1386,45 @@ void App::step_setting(int index, int dir)
 		return;
 	const SettingDef& d = defs[size_t(index)];
 	write_setting(paths.config, d, d.options[size_t(next_option(d, read_setting(paths.config, d), dir))].first);
-	if (index < 64)                        // the value nudges the way it went (the row's animation name changes with each count)
+	if (index < 64)
 		bump_count[index] = (std::abs(bump_count[index]) + 1) * (dir < 0 ? -1 : 1);
 	refresh_settings(index);
 	prompts_read();
-	sound(0);                              // (after the write: switching the sounds on ticks, off does not)
+	sound(0);
 }
 
 // ---------------------------------------------------------------------------------------------------- sounds
-// Navigation sounds (issue 141), made here: nothing of the game's, no file. One or two sine notes that die away,
-// f2 (0: none) 60 ms after f1; 48 kHz mono.
 static std::vector<float> blip(float f1, float f2)
 {
 	const int rate = 48000, n = rate * (f2 > 0 ? 220 : 90) / 1000;
 	std::vector<float> s(static_cast<size_t>(n));
-	auto note = [](float f, float t) {           // 2 ms in (no click), then the decay
-		return t <= 0 ? 0 : 0.14f * std::sin(6.2831853f * f * t) * std::exp(-t * 45) * std::min(1.f, t * 500);
+	auto note = [](float f, float t) {
+		return t <= 0 ? 0 : 0.12f * std::sin(6.2831853f * f * t) * std::exp(-t * 45) * std::min(1.f, t * 500);
 	};
 	for (int i = 0; i < n; i++)
 		s[static_cast<size_t>(i)] = note(f1, float(i) / rate) + (f2 > 0 ? note(f2, float(i) / rate - 0.06f) : 0);
 	return s;
 }
-// which: 0 a move or a change, 1 a screen opens, 2 back to the title
 void App::sound(int which)
 {
 	if (ini_get(paths.config + "/launcher.ini", "", "sounds", "on") != "on" || sound_failed)
 		return;
 	if (!sound_stream)
-	{                                            // opened at the first sound: a launcher that only starts the game opens none
+	{
 		const SDL_AudioSpec spec = {SDL_AUDIO_F32, 1, 48000};
 		if (!SDL_InitSubSystem(SDL_INIT_AUDIO) || !(sound_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr)))
 		{
-			sound_failed = true;                 // no audio device: silent, and not tried at every move
+			sound_failed = true;
 			return;
 		}
 		SDL_ResumeAudioStreamDevice(sound_stream);
 	}
-	static const std::vector<float> sounds[3] = {blip(1320, 0), blip(880, 1320), blip(1320, 880)};
+	static const std::vector<float> sounds[3] = {blip(1046.5f, 0), blip(784.f, 1046.5f), blip(1046.5f, 784.f)};
 	const std::vector<float>& s = sounds[which];
-	SDL_ClearAudioStream(sound_stream);          // the newest replaces the last: a sweep over the menu does not pile up
+	SDL_ClearAudioStream(sound_stream);
 	SDL_PutAudioStreamData(sound_stream, s.data(), int(s.size() * sizeof(float)));
 	SDL_FlushAudioStream(sound_stream);
 }
-// before the game: its audio starts from the state it always did (Linux: this process; Windows: no device held behind it)
 void App::close_sound()
 {
 	if (!sound_stream)
@@ -1284,11 +1473,52 @@ void App::browse()
 			if (list && list[0])
 			{
 				std::lock_guard<std::mutex> lock(app->picked_mutex);
-				app->picked_folder = list[0];
+				app->picked_path = list[0];
+				app->picked_kind = 1;
 				app->picked = true;
 			}
 		},
 		this, window, dump.empty() ? nullptr : dump.c_str(), false);
+}
+
+void App::browse_pkg()
+{
+	static const SDL_DialogFileFilter filters[] = {
+		{"Switch Package (XCI / NSP)", "xci;nsp"},
+		{"All files", "*"},
+	};
+	SDL_ShowOpenFileDialog(
+		[](void* user, const char* const* list, int) {
+			App* app = static_cast<App*>(user);
+			if (list && list[0])
+			{
+				std::lock_guard<std::mutex> lock(app->picked_mutex);
+				app->picked_path = list[0];
+				app->picked_kind = 1;
+				app->picked = true;
+			}
+		},
+		this, window, filters, 2, dump.empty() ? nullptr : dump.c_str(), false);
+}
+
+void App::browse_keys()
+{
+	static const SDL_DialogFileFilter filters[] = {
+		{"Switch Keys (prod.keys)", "keys"},
+		{"All files", "*"},
+	};
+	SDL_ShowOpenFileDialog(
+		[](void* user, const char* const* list, int) {
+			App* app = static_cast<App*>(user);
+			if (list && list[0])
+			{
+				std::lock_guard<std::mutex> lock(app->picked_mutex);
+				app->picked_path = list[0];
+				app->picked_kind = 2;
+				app->picked = true;
+			}
+		},
+		this, window, filters, 2, keys_path.empty() ? nullptr : keys_path.c_str(), false);
 }
 
 void App::check_dump()
@@ -1297,14 +1527,20 @@ void App::check_dump()
 	{
 		if (dump.empty())
 		{
-			checks = {{"Choose the folder of your dump first", "", "fail"}};
+			checks = {{"Choose your dump folder or .xci / .nsp file first", "", "fail"}};
 			model.DirtyVariable("checks");
 		}
 		return;
 	}
+	update_dump_kind();
 	verified = false;
-	checks = {{"Starting the checks", "", "run"}};
+	checks = {{"Checking your dump", "WORKING", "run"}};
 	std::vector<std::string> args = {"--dump", dump, "--only", "verify"};
+	if (dump_is_pkg && !keys_path.empty())
+	{
+		args.push_back("--keys");
+		args.push_back(keys_path);
+	}
 	if (accept_modified)
 		args.push_back("--accept-modified");
 	if (runner.start(paths.repo, args))
@@ -1322,10 +1558,16 @@ void App::start_build()
 {
 	if (runner.running())
 		return;
+	update_dump_kind();
 	std::vector<std::string> args;
 	if (!dump.empty())
 		args = {"--dump", dump};
-	if (move_dump)
+	if (dump_is_pkg && !keys_path.empty())
+	{
+		args.push_back("--keys");
+		args.push_back(keys_path);
+	}
+	if (move_dump && !dump_is_pkg)
 		args.push_back("--move-dump");
 	if (accept_modified)
 		args.push_back("--accept-modified");
@@ -1338,44 +1580,39 @@ void App::start_build()
 	go("build");
 }
 
-void App::tick_clock()
-{
-	std::time_t now = std::time(nullptr);
-	std::tm* t = std::localtime(&now);
-	if (!t)
-		return;
-	const float m = t->tm_min * 6 + t->tm_sec * 0.1f, h = (t->tm_hour % 12) * 30 + t->tm_min * 0.5f;
-	if (m == minute_deg && h == hour_deg)
-		return;
-	minute_deg = m;
-	hour_deg = h;
-	model.DirtyVariable("minute_deg");
-	model.DirtyVariable("hour_deg");
-}
-
 void App::tick()
 {
-	tick_clock();
-	if (leaving && system->GetElapsedTime() - leave_at >= 0.22)
+	if (leaving && system->GetElapsedTime() - leave_at >= 0.20)
 		go_now(next_screen);
 	{
 		std::lock_guard<std::mutex> lock(picked_mutex);
 		if (picked)
 		{
 			picked = false;
-			dump = picked_folder;
-			verified = false;
-			dump_modified = accept_modified = false;    // a new folder is checked as it is
-			for (const char* v : {"dump", "verified", "dump_modified", "accept_modified"})
-				model.DirtyVariable(v);
+			if (picked_kind == 2)
+			{
+				keys_path = picked_path;
+				verified = false;
+				for (const char* v : {"keys_path", "verified"})
+					model.DirtyVariable(v);
+			}
+			else
+			{
+				dump = picked_path;
+				verified = false;
+				dump_modified = accept_modified = false;
+				update_dump_kind();
+				for (const char* v : {"dump", "verified", "dump_modified", "accept_modified"})
+					model.DirtyVariable(v);
+			}
 		}
 	}
 	{
 		std::string tag, message;
 		const update::State us = update::state(tag, message);
-		const int seen = int(us == update::State::checking ? update::State::none : us);   // a check that finds nothing keeps the band (play()'s reason)
+		const int seen = int(us == update::State::checking ? update::State::none : us);
 		if (us == update::State::done)
-			running = false;               // run() then starts the new launcher
+			running = false;
 		else if (seen != update_seen || message != update_message)
 		{
 			update_seen = seen;
@@ -1393,9 +1630,9 @@ void App::tick()
 		{
 			std::string t = l.substr(std::min(l.size(), l.find_first_not_of(' ')));
 			modified |= t.find("--accept-modified") != std::string::npos || t.rfind("warning:", 0) == 0;
-			if (t.find("--accept-modified") != std::string::npos)    // the command-line advice; the switch above is the launcher's way
-				t = "The dump differs from the supported version. Turn on \"Use a modified dump\" to build it anyway.";
-			if (!t.empty() && t.rfind("setup:", 0) != 0 && t.rfind("Start the game:", 0) != 0)    // wtbuild's closing lines are not checks
+			if (t.find("--accept-modified") != std::string::npos)
+				t = "The dump differs from the supported version. Turn on \"Use a modified dump\" to build anyway.";
+			if (!t.empty() && t.rfind("setup:", 0) != 0 && t.rfind("Start the game:", 0) != 0)
 				checks.push_back({t, "", "done"});
 		}
 		if (modified && !dump_modified)
@@ -1403,16 +1640,21 @@ void App::tick()
 			dump_modified = true;
 			model.DirtyVariable("dump_modified");
 		}
-		// the screen shows one line: what runs now, "Version verified", or why it failed (the log keeps the rest)
 		if (runner.running())
-			checks = {{phase_of(runner.current.empty() ? "deps" : runner.current), "", "run"}};
+			checks = {{"Checking your dump", upper_str(phase_of(runner.current.empty() ? "deps" : runner.current)), "run"}};
 		else
 		{
 			checking = false;
 			verified = std::find(runner.done.begin(), runner.done.end(), "verify") != runner.done.end();
-			CheckRow why = checks.empty() ? CheckRow{"The dump did not pass the checks", "", "fail"} : checks.back();
+			CheckRow why = checks.empty() ? CheckRow{"The dump did not pass the checks", "FAILED", "fail"} : checks.back();
 			why.state = "fail";
-			checks = verified ? std::vector<CheckRow>{{"Version verified", "", "done"}} : std::vector<CheckRow>{why};
+			if (why.right.empty()) why.right = "FAILED";
+			checks = verified
+				? std::vector<CheckRow>{
+					{"Found exefs and romfs", "OK", "done"},
+					{"The supported version", "OK", "done"},
+					{"Ready to build", "ABOUT 5 GB", "done"}}
+				: std::vector<CheckRow>{why};
 			job = Job::none;
 		}
 		for (const char* v : {"checks", "checking", "verified"})
@@ -1423,49 +1665,36 @@ void App::tick()
 	{
 		const bool built_game = job == Job::build;
 		job = Job::none;
-		if (runner.exit_code && !play_after_stop)    // (Play's own stop of the textures is no error)
+		if (runner.exit_code && !play_after_stop)
 		{
 			build_error.clear();
 			bool after = false;
-			for (const std::string& l : runner.lines)       // what the build printed after FAILED
+			for (const std::string& l : runner.lines)
 			{
 				if (after && build_error.size() < 600)
 					build_error += (build_error.empty() ? "" : " ") + l.substr(std::min(l.size(), l.find_first_not_of(' ')));
 				after |= l.find("FAILED") != std::string::npos;
 			}
-			for (const std::string& l : runner.lines)       // else wtbuild's own reason (its die(): "wtbuild: ..."), as the textures fail
+			for (const std::string& l : runner.lines)
 				if (const size_t at = l.find("wtbuild: "); build_error.empty() && at != std::string::npos)
 					build_error = l.substr(at + 9);
 			if (build_error.empty())
-				build_error = !built_game ? "The texture conversion was stopped. Settings goes on with it."
+				build_error = !built_game ? "The texture conversion was stopped."
 					: runner.failed.empty() ? "The build was stopped." : "The " + runner.failed + " step failed; see build/logs.";
 		}
 		else if (built_game)
 			std::ofstream(paths.build + "/" BUILT_VERSION, std::ios::binary) << WT_VERSION;
-		else                                         // #158: made, but without the files that do not decode: wtbuild's warning
+		else
 			for (const std::string& l : runner.lines)
 				if (const size_t at = l.find("warning: "); at != std::string::npos)
 					build_error = l.substr(at + 9);
 		refresh_title();
 		if (screen == "build")
-			want_focus = true;                   // Stop is gone: the focus to Play, or Build
+			want_focus = true;
 		if (play_after_stop)
 		{
 			play_after_stop = false;
 			want_play = true;
-		}
-#ifdef __APPLE__
-		const bool gpu_has_astc = true;          // Apple's GPUs read the game's ASTC textures as they are: nothing to convert
-#else
-		const bool gpu_has_astc = false;         // not known here: the pack is made, and the game uses it where the GPU lacks ASTC
-#endif
-		if (TEXTURES && !gpu_has_astc && built_game && !runner.exit_code && built && ini_get(paths.config + "/graphics.ini", "", "bc7_textures", "on") == "on" && !file_exists(paths.build + "/cache/bc7/complete"))
-		{
-			std::error_code ec;
-			if (double(std::filesystem::space(paths.build, ec).available) + folder_bytes(paths.build + "/cache/bc7") >= TEX_NEED)
-				convert_textures();
-			else
-				build_error = "The game is built. Converted textures need about 19.5 GB free on this drive, so it will decode textures as it plays. Free the space, then use Settings.";
 		}
 	}
 	refresh_build();
@@ -1493,11 +1722,11 @@ void App::play()
 {
 	if (runner.running() && job != Job::textures)
 	{
-		go(job == Job::verify ? "setup" : "build");   // a build or a dump check: where it shows, with its Stop
+		go(job == Job::verify ? "setup" : "build");
 		return;
 	}
 	if (runner.running() && !stale)
-	{                                            // the textures: optional, and Settings goes on with them; stopped, then tick() plays
+	{
 		play_after_stop = true;
 		runner.stop();
 		return;
@@ -1505,31 +1734,31 @@ void App::play()
 	std::string tag, message;
 	if (play_only && !after_switch && !update_offered && update::state(tag, message) == update::State::available)
 	{
-		update_offered = true;                   // --play with a newer release out: the title offers it (issue 143)
+		update_offered = true;
 		return;
 	}
 	if (stale)
 	{
-		play_only = false;                       // the launcher stays until the game matches it
+		play_only = false;
 		go("build");
-		build_error = runner.running() ? "This game was built by an older version. Stop the texture conversion, then press REBUILD."
-			: "This game was built by an older version. Press REBUILD to update it.";
+		build_error = "This copy was built by an older version. Press Rebuild to update it.";
 		model.DirtyVariable("build_error");
 		return;
 	}
 	GameStart g = prepare_game(paths, program, after_switch);
 	if (!g.error.empty() && program)
-	{                                            // the other program is missing: the next Play is the game again
+	{
 		program_switch_drop(paths);
 		program = 0;
 	}
 	if (!g.error.empty())
 	{
-		play_only = false;                       // nothing to play: the launcher stays, and says why
-		go_now("title");                         // (go() would open the title after this, and its refresh_title wipe the reason)
+		play_only = false;
+		go_now("title");
 		status_bad = true;
 		status_title = "NOT READY";
 		status_line = g.error;
+		update_title_right();
 		for (const char* v : {"status_bad", "status_title", "status_line"})
 			model.DirtyVariable(v);
 		return;
@@ -1538,12 +1767,12 @@ void App::play()
 	if (g.in_process)
 	{
 		release_window();
-		run_in_process(g, paths, window, !play_only);    // does not come back
+		run_in_process(g, paths, window, !play_only);
 	}
 	returned_code = run_child(paths, window, program);
 	program = 0, after_switch = false;
 	if (returned_code == PROGRAM_SWITCH_EXIT && (program = program_switch_target(paths)) >= 0)
-	{                                            // ExecuteProgram: the program it asked for, at once (tick() plays it)
+	{
 		after_switch = want_play = true;
 		return;
 	}

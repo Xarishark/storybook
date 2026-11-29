@@ -17,7 +17,8 @@ bool ini_set(const std::string& file, const std::string& section, const std::str
 
 // build/setup_state.json, as the build (wtbuild setup) leaves it
 struct SetupState {
-	std::string dump;                  // the dump folder an earlier run used
+	std::string dump;                  // the dump folder or package an earlier run used
+	std::string keys;                  // prod.keys path an earlier run used
 	std::string mods_dir;              // a mods folder given with --mods (else <repo>/mods)
 	std::vector<std::string> done;     // finished steps
 	bool has(const std::string& step) const;
