@@ -94,10 +94,14 @@ static const Row k_rows[] = {
      {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
     {"hdr", "HDR", "Auto: HDR output while the desktop's HDR is on for this monitor. The scene's lights go above white, up to HDR peak; menus and the HUD stay at white.", NULL, "auto", A_LIVE, 0,
      {"auto", "off", "on"}, {"Auto", "Off", "On"}, 0, 0},
+    {"hdr_format", "HDR format", "HDR10: 10-bit PQ BT.2020. scRGB: 16-bit linear float (where supported by the display driver).", NULL, "hdr10", A_LIVE, 0,
+     {"hdr10", "scrgb"}, {"HDR10", "scRGB"}, 0, 0},
     {"hdr_paper_white", "HDR white", "How bright the game's white is with HDR on. Auto: the desktop's brightness of SDR programs.", NULL, "auto", A_LIVE, 0,
      {"auto", "100", "150", "200", "250", "300", "400"}, {"Auto", "100 nits", "150 nits", "200 nits", "250 nits", "300 nits", "400 nits"}, 0, 0},
     {"hdr_peak", "HDR peak", "How bright the scene's brightest parts get with HDR on: your monitor's peak brightness. Auto: what the desktop says (Linux), 1000 on Windows.", NULL, "auto", A_LIVE, 0,
      {"auto", "400", "600", "800", "1000", "1500", "2000", "4000"}, {"Auto", "400 nits", "600 nits", "800 nits", "1000 nits", "1500 nits", "2000 nits", "4000 nits"}, 0, 0},
+    {"hdr_gamma", "HDR gamma", "How the game's colours are read with HDR on. Gamma 2.2: deep blacks, like an SDR monitor. sRGB: lighter dark tones.", NULL, "2.2", A_LIVE, 0,
+     {"2.2", "srgb"}, {"Gamma 2.2", "sRGB"}, 0, 0},
     {"aspect", "Picture fit", "Keep shape: the picture keeps its shape, with black bars on a window of another shape. Stretch: it fills the window.", NULL, "keep", A_LIVE, 0,
      {"keep", "stretch"}, {"Keep shape", "Stretch"}, 0, 0},
     {"button_prompts", "Button prompts", "Which buttons the game shows. Auto follows what you use, pad, keyboard or mouse. The others always show that set.", NULL, "auto", A_PROMPTS, 0,
@@ -1213,7 +1217,7 @@ static void mouse_at(int *x, int *y, int *down, int *rdown) {          /* window
 }
 static DWORD WINAPI menu_thread(LPVOID arg) {
     (void)arg;
-    int prev_dir = 0, prev_ok = 1, prev_back = 1, prev_click = 1, prev_rclick = 1, prev_unbind = 1, cap_release = 0, rep_at = 0, mx0 = -2, my0 = -2;
+    int prev_dir = 0, prev_ok = 1, prev_back = 1, prev_click = 1, prev_rclick = 1, prev_unbind = 1, cap_release = 0, rep_at = 0, mx0 = -2, my0 = -2, prev_hdr = nvn_vk_hdr_on();
     ULONGLONG t_dir = 0;
     float sens; int inv;
     display_mouse_want(0);                                 /* the cursor back for the menu (the mouse camera lets it go) */
@@ -1306,6 +1310,12 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
         }
         mx0 = mx; my0 = my;
         if (g_sel != was_sel) { g_quit_ask = 0; g_reset_ask = 0; g_status[0] = 0; }      /* moved to another row: clear confirm / transient note */
+        int cur_hdr = nvn_vk_hdr_on();
+        if (cur_hdr != prev_hdr) {
+            prev_hdr = cur_hdr;
+            while (!row_on(g_sel) && g_sel > 0) g_sel--;
+            g_ver++;
+        }
         if (g_sel != was_sel || g_page != was_page || g_scroll != was_scroll || memcmp(was_cur, g_cur, sizeof g_cur)) g_ver++;
         ReleaseSRWLockExclusive(&g_lock);
         if (g_log && (step || (ok && !prev_ok) || (back && !prev_back) || click)) printf("pcmenu: input: %s%s%s%s -> row %d (%s)\n", step ? (dir == 1 ? "up " : dir == 2 ? "down " : dir == 3 ? "left " : "right ") : "", ok && !prev_ok ? "A " : "", back && !prev_back ? "B " : "", click ? "click " : "", g_sel, k_rows[g_sel].key);

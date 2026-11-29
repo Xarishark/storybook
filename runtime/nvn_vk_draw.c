@@ -6259,7 +6259,7 @@ static int hdr_mode_want(void) {
     if (o->hdr == 1 || g_hdr.broken) return 0;
     int mode = o->hdr_scrgb ? 2 : 1;
     if (!(mode == 2 ? V.scrgb : V.hdr10).format) {
-        if (!g_hdr.said_none) { g_hdr.said_none = 1; printf("nvn_vk_hdr: the driver offers no %s swapchain for this window: the picture goes out as SDR\n", mode == 2 ? "scRGB" : "HDR10"); fflush(stdout); }
+        if (!(g_hdr.said_none & (1 << mode))) { g_hdr.said_none |= 1 << mode; printf("nvn_vk_hdr: the driver offers no %s swapchain for this window: the picture goes out as SDR\n", mode == 2 ? "scRGB" : "HDR10"); fflush(stdout); }
         return 0;
     }
 #ifdef _WIN32

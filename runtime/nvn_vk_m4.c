@@ -136,11 +136,14 @@ static PFN_vkCmdSetSampleMaskEXT vkCmdSetSampleMaskEXT;
  * Issue 118: FX_DOWN, filterdownsample.pso and filterbloomwithdownsample.pso (shader.dat): the bloom's first step reads the
  * finished scene, where FSR runs (nvn_vk_fsr.c); the tonemaps are its fallback. */
 enum { FX_GRAIN = 1, FX_DOWN };
+#include "nvn_vk_game_fx.h"                        /* the game's folder: its tonemap / bloom stage hashes (game_stage_fx) */
 static int stage_fx(Stage *st) {
     if (st->fx_code != st->code) {
         uint64_t h = fnv(0xcbf29ce484222325ULL ^ 1u, st->code, (size_t)st->code_len);
-        st->fx = h == 0x44931dbda608639dULL || h == 0x48c1d6be354413c1ULL || h == 0xe84083dddb26435cULL || h == 0xe3b5d8050915b977ULL ? FX_GRAIN
-               : h == 0x1a41284bacd70a1cULL || h == 0xa6fbe1d9cb8d40e5ULL ? FX_DOWN : 0;
+        st->fx = game_stage_fx(h);
+        if (!st->fx)
+            st->fx = h == 0x44931dbda608639dULL || h == 0x48c1d6be354413c1ULL || h == 0xe84083dddb26435cULL || h == 0xe3b5d8050915b977ULL ? FX_GRAIN
+                   : h == 0x1a41284bacd70a1cULL || h == 0xa6fbe1d9cb8d40e5ULL ? FX_DOWN : 0;
         st->fx_code = st->code;
     }
     return st->fx;
@@ -185,7 +188,7 @@ static uint64_t ssrc_hb(const SSrc *o) {
     if (D.no_fc) h = fnv(h, "nfc", 3);                      /* [witchtime] MxIn.no_fc: another text */
     if (!D.f2.features.shaderInt64) h = fnv(h, "ni64", 4);
     if (o->stage != 5 && ld) h = fnv(h, &ld, 4);              /* [issue 26] WT_VK_LOOPDEBUG is another translation */
-    if (o->hdr) { h = fnv(h, "hdr3", 4); h = fnv(h, &o->hdr, 4); }      /* [witchtime] HDR: another translation per peak / white; without it the hash is the one it always was */
+    if (o->hdr) { h = fnv(h, "hdr4", 4); h = fnv(h, &o->hdr, 4); }      /* [witchtime] HDR: another translation per peak / white; without it the hash is the one it always was */
     if (o->stage == 1 && vk_earlyz_off()) h = fnv(h, "ez0", 3);      /* mx_translate: fragment stages without early fragment tests are another translation */
     if (o->nograin) h = fnv(h, "ng1", 3);      /* issue 86: another translation; with the grain on the hash is the one it always was */
     if (vk_lone_lane(o->stage)) h = fnv(h, "ll1", 3);      /* [witchtime] MxIn.lone_lane is another translation; where the GPU has subgroups in the stage the hash is the one it always was */
@@ -361,16 +364,19 @@ static void rs_pre_queue(const SSrc *src, const uint32_t *key, uint32_t fo) {   
  * 30: sRGB, else gamma 2.2). The text is found by its shape: the three comparisons with c4[20], and three lines "y * g,
  * clamped" after the grain's line, g the same in all. A stage where it is not found stays as it is (white at most) and says so. */
 static void hdr_stage_text(char **glsl, uint32_t var) {
-    char *t = *glsl, *g = strstr(t, "(F(c4[13u]))"), *m = strstr(t, "\nvoid main() {"), *fe = NULL, *at[6], *o, *w;
-    int a[3], b[3], x[3], c, n = 0, nx = 0;
-    for (char *f = t; (f = strstr(f, " frag0 = vec4(")) != NULL; f++) fe = f;
-    if (fe) fe = strstr(fe, ");");
+    char *t = *glsl, *g = strstr(t, "(F(c4[13u]))"), *m = strstr(t, "\nvoid main() {"), *at[6], *fe[8], *o, *w;
+    int a[3], b[3], x[3], c, n = 0, nx = 0, nfe = 0;
     for (char *l = m ? strchr(m + 1, '\n') : NULL; l; l = strchr(l + 1, '\n'))
         if (!strncmp(l + 1, "{ uint res = (((F(r", 19) && strstr(l + 1, ")) >= (F(c4[20u])))") == strchr(l + 1, ')')) { if (nx < 3) { at[nx] = l + 1; x[nx] = atoi(l + 20); } nx++; }
     for (char *l = g ? strchr(g, '\n') : NULL; l && n < 3; l = strchr(l + 1, '\n'))
         if (sscanf(l + 1, "{ float f = (F(r%d)) * (F(r%d)); f = clamp(f, 0.0, 1.0); r%d = U(f); }", &a[n], &b[n], &c) == 3 && (at[3 + n] = strstr(l + 1, "f = clamp(")) != NULL) n++;
     int ys = n == 3 && b[0] == b[1] && b[1] == b[2] ? 0 : n == 3 && a[0] == a[1] && a[1] == a[2] ? 1 : -1;
-    if (ys < 0 || nx != 3 || !fe || fe < at[5] || fe < at[2] || !strstr(t, "c4[16u]") || !strstr(t, "c4[17u]") || !strstr(t, "c4[21u]") || !(o = malloc(strlen(t) + 2000))) {
+    char *after = ys >= 0 && nx == 3 ? (at[5] > at[2] ? at[5] : at[2]) : NULL;
+    for (char *f = after; f && (f = strstr(f, " frag0 = vec4(")) != NULL; f++) {
+        char *e = strstr(f, ");");
+        if (e && nfe < 8) fe[nfe++] = e;
+    }
+    if (ys < 0 || nx != 3 || !nfe || !strstr(t, "c4[16u]") || !strstr(t, "c4[17u]") || !strstr(t, "c4[21u]") || !(o = malloc(strlen(t) + 2000 + (size_t)nfe * 64))) {
         printf("nvn_vk_hdr: a tone map stage does not have the text looked for: its picture stays at white or below\n"); fflush(stdout);
         return;
     }
@@ -391,9 +397,12 @@ static void hdr_stage_text(char **glsl, uint32_t var) {
         if (j == 6 || (i < 3 && at[i] < at[j])) { PUT(from, at[i]); w += sprintf(w, "mx_hdr_x = max(mx_hdr_x, F(r%d));\n", x[i]); from = at[i++]; }
         else { PUT(from, at[j]); w += sprintf(w, "mx_hdr_y = max(mx_hdr_y, F(r%d)); ", ys ? b[j - 3] : a[j - 3]); from = at[j++]; }
     }
-    PUT(from, fe + 2);
-    w += sprintf(w, " frag0.rgb = mx_hdr_out(frag0.rgb);");
-    strcpy(w, fe + 2);
+    for (int i = 0; i < nfe; i++) {                 /* every exit site (both an explicit EXIT's `frag0 = ...; return;` and the epilogue) */
+        PUT(from, fe[i] + 2);
+        w += sprintf(w, " frag0.rgb = mx_hdr_out(frag0.rgb);");
+        from = fe[i] + 2;
+    }
+    strcpy(w, from);
 #undef PUT
     free(t);
     *glsl = o;
