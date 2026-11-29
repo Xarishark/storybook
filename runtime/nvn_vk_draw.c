@@ -2460,13 +2460,6 @@ static uint32_t stage_fnv(Stage *st) {
     return st->code_fnv;
 }
 static int g_filter_draw;
-/* [storybook] The game's dither (objects near the camera fade through a screen-door pattern): the fragment stage samples a
- * small tiled texture at gl_FragCoord / its size and discards against it. On a scaled image gl_FragCoord is given in the
- * game's pixels (mx_fcs), so at a ratio that is not a whole number (21:9: 1600 game pixels over 2100) neighbouring pixels
- * read the pattern unevenly and it shows as a coarser grid of crosses. A draw whose fragment stage samples no screen-class
- * image (scaled, or kept at the game's size: those are read by screen position) and samples a small texture (64 x 64 or
- * less: a pattern) gets the image's own pixels instead (mx_fcs 1): the pattern is even, at the image's resolution. */
-static int g_fs_screen, g_fs_small;
 /* #257: nvn_front_handle for the handle bound at a unit, with the pools set now. The answer is kept while the pools and
  * the handle stay as they were (nvn_front_pool_gen): a bind asks, and the draws that follow, most of which bind nothing
  * new, read it here. Asking the pools for every sampler of every draw (a ride: 17,000 a frame, each entry out of the
@@ -2479,7 +2472,7 @@ typedef struct {
     uint32_t dims[4]; uint8_t isint, c2_ok;
     VTex *res_vt; VkImageView res_view;
     uint32_t res_batch, res_attach, res_vt_touch, res_tex_gen;
-    uint8_t res_dim, res_ok, res_fs_screen, res_fs_small, res_is64;
+    uint8_t res_dim, res_ok, res_is64;
 } TexMemo;
 #define TEX_HC_N 4096
 static TexMemo g_tex_hc[TEX_HC_N];
@@ -2529,7 +2522,6 @@ static void resolve_sampler(int s, VStage *v, int i) {
         !(s == 5 && m->res_vt->rs) &&
         !drawlog_on() && !shlog_on()) {
         g_dtex[g_ndtex].view = m->res_view; g_dtex[g_ndtex].smp = m->vk_smp; g_dtex[g_ndtex].layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        if (s == 1) { g_fs_screen |= m->res_fs_screen; g_fs_small |= m->res_fs_small; }
         g_ndtex++; g_ptr_n++;
         return;
     }
@@ -2558,9 +2550,6 @@ static void resolve_sampler(int s, VStage *v, int i) {
         VkImageView dither = fsr_dither_view(s, u, t, vt, &view);      /* [storybook] issue 118: this frame's phase of the dither while FSR runs (may end the pass) */
         if (!dither) dither = fsr_up_view(s, t, vt, &view);           /* [storybook] issue 118: FSR's output for a tonemap at the picture's scale (may end the pass) */
         if (g_ptm_on > 0) { LONG64 x = tk(); g_ptr[1] += x - rt0; rt0 = x; }
-        int fs_scr = (vt->rs || rs_keep_has(t)) ? 1 : 0;
-        int fs_sml = (!fs_scr && t->b.width <= 64 && t->b.height <= 64) ? 1 : 0;
-        if (s == 1) { g_fs_screen |= fs_scr; g_fs_small |= fs_sml; }      /* [storybook] the dither */
         EView e;
         int attached = R.depth.tex == t;
         for (int k = 0; k < R.ncol; k++) attached |= R.col[k].tex == t;
@@ -2610,13 +2599,13 @@ static void resolve_sampler(int s, VStage *v, int i) {
                 !(s == 1 && u == 14 && m->res_is64) && !(s == 5 && vt->rs) &&
                 m->t == t && m->res_vt == vt && vt->attach_gen != g_attach_gen && m->res_vt_touch == vt->touch_gen) {
                 static int said;
-                if ((m->res_view != g_dtex[g_ndtex].view || m->vk_smp != g_dtex[g_ndtex].smp || m->res_fs_screen != fs_scr || m->res_fs_small != fs_sml) && !said++)
+                if ((m->res_view != g_dtex[g_ndtex].view || m->vk_smp != g_dtex[g_ndtex].smp) && !said++)
                     printf("nvn_vk_texmemo: FAILED: resolved sampler mismatch stage %d unit %u\n", s, u);
             }
             m->res_vt = vt; m->res_view = g_dtex[g_ndtex].view;
             m->res_batch = g_tex_batch_gen; m->res_attach = g_attach_gen;
             m->res_vt_touch = vt->touch_gen; m->res_tex_gen = R.tex_mem_gen;
-            m->res_dim = (uint8_t)dim; m->res_fs_screen = (uint8_t)fs_scr; m->res_fs_small = (uint8_t)fs_sml;
+            m->res_dim = (uint8_t)dim;
             m->res_is64 = (uint8_t)(t->b.width == 64 && t->b.height == 64);
             m->res_ok = 1;
         }
@@ -4662,7 +4651,7 @@ static int draw_prepare(unsigned prim) {
     if (!g_dp_potential) fsr_draw(fs);             /* [storybook] issue 118: FSR before the first draw that reads the finished scene (may end the pass); not from a draw the GPU may cull (g_dp_potential) */
     /* 1. textures (may upload, change layouts, end the pass) */
     g_ndtex = 0;
-    g_movie_y = 0; g_fs_screen = g_fs_small = 0;
+    g_movie_y = 0;
     for (int j = 0; j < nsv; j++) for (int i = 0; i < sv[j]->nsmp; i++) resolve_sampler(sx[j], sv[j], i);
     {   int m = g_movie_y && g_rs_bw * 9 != g_rs_bh * 16 && R.ncol > 0 && R.col[0].tex && wintex_is(R.col[0].tex);      /* [storybook] a movie in a window texture not of 16:9 */
         if (m != g_movie_draw) { g_movie_draw = m; R.dyn_dirty = 1; } }
@@ -4917,9 +4906,10 @@ static int draw_prepare(unsigned prim) {
     }
     {   uint32_t pc[5] = {(uint32_t)R.alpha_func, 0, 0, 0, 0};
         memcpy(&pc[1], &R.alpha_ref, 4); memcpy(&pc[2], &R.point_size, 4);
-        if (RS_ON) {                               /* track O: mx_fcs = game pixels per image pixel of this pass (fragment stages translated with screen_scale); points shrink with the image */
-            int own = g_fs_small && !g_fs_screen;      /* [storybook] a pattern, no screen image: the image's own pixels (the dither, above) */
-            float fcs = R.pass_rs && !own ? 1.0f / R.pass_sx : 1.0f, fcy = R.pass_rs && !own ? 1.0f / R.pass_sy : 1.0f, ps = R.pass_rs ? R.point_size * R.pass_sx : R.point_size;
+        if (RS_ON) {                               /* track O: mx_fcs = game pixels per image pixel of this pass (fragment stages translated with screen_scale); points shrink with the image.
+                                                    * Always use 1/pass_sx on scaled passes so depth-only pre-passes (which sample the 64x64 dither texture without a screen-class image)
+                                                    * and EQUAL-depth colour passes (which sample both) evaluate gl_FragCoord-based dither discards on the exact same pixel grid. */
+            float fcs = R.pass_rs ? 1.0f / R.pass_sx : 1.0f, fcy = R.pass_rs ? 1.0f / R.pass_sy : 1.0f, ps = R.pass_rs ? R.point_size * R.pass_sx : R.point_size;
             memcpy(&pc[3], &fcs, 4); memcpy(&pc[4], &fcy, 4); memcpy(&pc[2], &ps, 4);
         }
         if (!dsh_on() || !g_dsh_pc_ok || g_dsh_pc_lay != p->layout || memcmp(g_dsh_pc, pc, 20)) {
