@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Storybook
+Comment=A Nintendo Switch game, recompiled for PC from your own dump
+Exec=storybook-launcher
+Icon=storybook-launcher
+Categories=Game;
+Terminal=false
