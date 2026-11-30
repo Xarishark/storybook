@@ -268,7 +268,8 @@ static void menu_init(void) {                              /* the first opening:
         }
         int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_MENU_SWAP || r->apply == A_LAYOUT ||
                    r->apply == A_MCAM || r->apply == A_MSENS || r->apply == A_MINV || gfx_ini_get(r->key, v, sizeof v);
-        if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* SB_WINDOW included */
+        if (r->apply == A_WINDOW) { static const char *const w[3] = {"windowed", "borderless", "fullscreen"}; snprintf(v, sizeof v, "%s", w[o->window_mode]); have = 1; }      /* [storybook] what runs: Big Picture's borderless included (gfx_options.c) */
+        else if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* SB_WINDOW included */
         else if (!strcmp(r->key, "frame_rate")) snprintf(v, sizeof v, "%d", o->frame_rate);      /* SB_FRAME_RATE and 60..960 clamp included */
         else if (r->apply == A_CUT) snprintf(v, sizeof v, "%d", o->cutscene_fps == 60 ? 60 : 30);
         else if (r->apply == A_PROMPTS) snprintf(v, sizeof v, "%s", nnpad_prompts_setting());

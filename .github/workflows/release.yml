@@ -13,6 +13,7 @@
 #   deps/llvm/                       clang + lld (LLVM_VERSION, trimmed from LLVM's own release), which sbbuild uses:
 #                                    the game's code compiles without system headers (runtime/freestanding)
 #   licenses/                        the licences of the libraries and tools above
+#   recomplauncher.json              how RecompLauncher sets the game up and starts it (from the repository's top)
 #   AppRun, storybook-launcher.desktop/.png  the folder as an AppDir: the same folder is also the release's AppImage (Linux)
 # Nothing derived from the game is in it: the player builds that from their own dump.
 #
@@ -206,6 +207,7 @@ jobs:
           mkdir -p "dist/$name/build" "dist/$name/deps" "dist/$name/licenses"
           git archive HEAD | tar -x -C "dist/$name"
           (cd "dist/$name" && rm -rf $TRIM)
+          test -f "dist/$name/recomplauncher.json"    # RecompLauncher reads it at the archive's top, beside storybook-launcher
           cp build/storybook-launcher "dist/$name/build/"
           cp tools/sbbuild/target/release/sbbuild "dist/$name/build/"
           cp -L "$RUNNER_TEMP/sdl3/lib/libSDL3.so.0" "dist/$name/build/"
@@ -225,7 +227,8 @@ jobs:
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
           ls -la dist
 
-      # the same folder as one file, for players who keep one file: run as one file it copies itself into a Storybook
+      # the same folder as one file, for RecompLauncher (which unpacks it at install and plays it from that folder,
+      # recomplauncher.json at its top) and players who keep one file: run as one file it copies itself into a Storybook
       # folder beside it and starts from there, as Storybook builds the game into its own folder (launcher/linux/AppRun)
       - name: AppImage
         run: |
@@ -237,11 +240,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           ARCH="$arch" APPIMAGE_EXTRACT_AND_RUN=1 "$RUNNER_TEMP/appimagetool" --no-appstream --comp zstd \
             --runtime-file "$RUNNER_TEMP/runtime-$arch" "dist/$name" "dist/$app"
-          # unpacked elsewhere: the files, their modes and the links inside it are all there
+          # unpacked as RecompLauncher does, elsewhere: the files, their modes and the links inside it are all there
           (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/dist/$app" --appimage-extract >/dev/null)
           x="$RUNNER_TEMP/squashfs-root"
           diff <(cd "dist/$name" && find . ! -name .DirIcon | sort) <(cd "$x" && find . ! -name .DirIcon | sort)
-          test -x "$x/AppRun" && test -x "$x/build/storybook-launcher" && test -x "$x/build/sbbuild"
+          test -f "$x/recomplauncher.json" && test -x "$x/AppRun" && test -x "$x/build/storybook-launcher" && test -x "$x/build/sbbuild"
           test -x "$x/deps/llvm/bin/clang" && "$x/deps/llvm/bin/clang" --version
           LD_LIBRARY_PATH= ldd "$x/build/storybook-launcher" | grep -q "$x/build/libSDL3.so.0"
           (cd dist && sha256sum "$app" > "$app.sha256")
@@ -448,6 +451,7 @@ jobs:
           mkdir -p "$p/build" "$p/deps" "$p/licenses"
           git archive HEAD | tar -x -C "$p"
           (cd "$p" && rm -rf $TRIM)
+          test -f "$p/recomplauncher.json"            # RecompLauncher reads it at the archive's top, beside storybook-launcher.exe
           cp storybook-launcher.exe "$p/"
           cp build/storybook-launcher.exe "$RUNNER_TEMP/sdl3/bin/SDL3.dll" "$p/build/"
           cp tools/sbbuild/target/x86_64-pc-windows-gnullvm/release/sbbuild.exe "$p/build/"
