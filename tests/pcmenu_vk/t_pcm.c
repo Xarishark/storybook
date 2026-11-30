@@ -10,7 +10,7 @@ static GfxOptions g_o = {.width = 1920, .height = 1080, .shader_prepare = 0};
 const GfxOptions *gfx_options(void) { return &g_o; }
 int gfx_ini_get(const char *k, char *v, size_t n) { (void)k; (void)v; (void)n; return 0; }
 int gfx_option_set(const char *k, const char *v) { (void)k; (void)v; return 1; }
-void nnhid_menu_read(uint64_t *b, int *lx, int *ly, int s) { *b = 0; *lx = *ly = 0; (void)s; }
+void nnhid_menu_read(uint64_t *b, int *lx, int *ly) { *b = 0; *lx = *ly = 0; }
 int nnhid_menu_key(int vk) { (void)vk; return 0; }
 uint32_t nnhid_menu_pad(void) { return 0; }
 int nvn_front_post_pcmenu(void) { return 0; }
@@ -22,9 +22,6 @@ void display_mouse_want(int on) { (void)on; }
 int nnpad_mouse_cfg(float *s, int *i) { (void)s; (void)i; return 0; }
 const char *nnpad_prompts_setting(void) { return "auto"; }
 int nnpad_prompts_set(const char *v) { (void)v; return 1; }
-const char *nnpad_menu_swap_setting(void) { return "off"; }
-int nnpad_menu_swap_set(const char *v) { (void)v; return 1; }
-int nnpad_menu_swapped(void) { return 0; }
 const char *nnpad_layout_setting(void) { return "auto"; }
 int nnpad_layout_set(const char *v) { (void)v; return 1; }
 int nnpad_button_prompts(void) { return 1; }
