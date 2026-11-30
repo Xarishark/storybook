@@ -2,7 +2,7 @@
 # AppRun of the Storybook AppImage (.github/workflows/release.yml): starts this folder's launcher. Storybook builds the
 # game from the player's dump into its own folder, which an AppImage run as one file (mounted read-only) cannot write to,
 # so run as one file it copies itself once into a Storybook folder beside the AppImage (or in ~/.local/share when that
-# folder is read-only) and plays from there, offline too.
+# folder is read-only) and plays from there, offline too. RecompLauncher unpacks it when it installs it (APPIMAGE unset).
 here="$(dirname "$(readlink -f "$0")")"
 if [ -n "$APPIMAGE" ]; then
 	# shortcut: a folder made by an older AppImage is used as it is, the launcher's own update check brings it up to date

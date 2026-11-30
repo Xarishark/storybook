@@ -158,3 +158,6 @@ private:
 	void sound(int which);
 	void close_sound();
 };
+
+// storybook-launcher --prepare <sbbuild setup's arguments>: the build without a window, for RecompLauncher's setup step (app.cpp)
+int prepare_main(int argc, char** argv);

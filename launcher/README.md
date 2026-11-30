@@ -68,7 +68,9 @@ runtime itself.
   When the game exits through `ExitProcess`, `plat_exit_hook` starts the launcher again (`storybook-launcher --returned
   <code>`), unless the player closed the window or it was started with `--play`. If `libstorybook.so` is missing or fails to load, the launcher hides its
   window and runs `build/storybook-game` instead. On Windows the game always runs that way, as
-  `build\storybook-game.exe` with its own window. Either way the game's output goes to `build/run/storybook-game.log`.
+  `build\storybook-game.exe` with its own window. Either way the game's output goes to `build/run/storybook-game.log`, and the four runs before stay beside it as
+  `storybook-game.1.log` to `.4.log`. With a data folder (`--data <folder>`, `SB_DATA`, or RecompLauncher's
+  `RECOMPLAUNCHER_DATA`) the logs are in its `logs/`.
 - **Updates.** A release build (`SB_VERSION` `vX.Y.Z`) asks GitHub for the latest release at start and, if it is
   newer, offers "Update to vX.Y.Z" on the title menu. That downloads this platform's archive with the system's `curl`,
   checks it against the SHA-256 digest GitHub lists for it (`build/sbbuild sha256`), unpacks it with `tar` (Windows 10 and 11 ship

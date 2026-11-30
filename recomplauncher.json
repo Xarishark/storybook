@@ -1,0 +1,355 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Storybook",
+  "repo": "Zexyen/storybook",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Bayonetta Origins: Cereza and the Lost Demon dump: the game's .nsp or .xci, or an extracted folder with exefs and romfs.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nsp",
+            "xci"
+          ],
+          "requires": [
+            "keys"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ]
+    },
+    {
+      "id": "keys",
+      "label": "Your Nintendo Switch prod.keys",
+      "role": "key",
+      "shared": "switch.prod-keys"
+    }
+  ],
+  "prepare": {
+    "program": [
+      "build/storybook-launcher.exe",
+      "Storybook-x86_64.AppImage",
+      "Storybook-aarch64.AppImage",
+      "build/storybook-launcher"
+    ],
+    "args": [
+      "--prepare",
+      "--dump={input:game}",
+      "--keys={input:keys}"
+    ],
+    "label": "Translating and compiling the game from your dump",
+    "done": [
+      "{install}/targets/exefs/main.elf",
+      "{install}/build/built_version"
+    ],
+    "options": [
+      {
+        "id": "accept_modified",
+        "label": "Accept a modified dump",
+        "note": "Only if the check says your dump's files were changed, by a mod or a translation.",
+        "default": false,
+        "args": [
+          "--accept-modified"
+        ]
+      }
+    ]
+  },
+  "start": {
+    "program": [
+      "storybook-launcher.exe",
+      "Storybook-x86_64.AppImage",
+      "Storybook-aarch64.AppImage",
+      "build/storybook-launcher"
+    ],
+    "args": [
+      "--play"
+    ]
+  },
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    },
+    "linux": {
+      "glibc": "2.35",
+      "graphics": {
+        "vulkan": "1.3"
+      }
+    }
+  },
+  "saves": [
+    "{data}/userdata/save"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/userdata/save"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/config/graphics.ini"
+        }
+      ]
+    },
+    {
+      "id": "controllers",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/config/controllers.ini"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "window", "label": "Display mode", "group": "Display",
+      "help": "Windowed, or the whole monitor the window is on.",
+      "choices": [
+        { "label": "Windowed", "set": { "window": "windowed" } },
+        { "label": "Borderless", "set": { "window": "borderless" } },
+        { "label": "Fullscreen", "set": { "window": "fullscreen" } }
+      ],
+      "defaults": { "window": "windowed" }
+    },
+    {
+      "id": "window_size", "label": "Window size", "group": "Display",
+      "help": "The size of the window in Windowed mode.",
+      "choices": [
+        { "label": "1280 x 720", "set": { "width": "1280", "height": "720" } },
+        { "label": "1600 x 900", "set": { "width": "1600", "height": "900" } },
+        { "label": "1920 x 1080", "set": { "width": "1920", "height": "1080" } },
+        { "label": "2560 x 1440", "set": { "width": "2560", "height": "1440" } },
+        { "label": "3840 x 2160", "set": { "width": "3840", "height": "2160" } }
+      ],
+      "defaults": { "width": "1280", "height": "720", "window": "windowed" },
+      "when": { "window": "windowed" }
+    },
+    {
+      "id": "vsync", "label": "Vertical sync", "group": "Display",
+      "help": "Auto locks to a multiple of the frame rate.",
+      "choices": [
+        { "label": "Auto", "set": { "vsync": "auto" } },
+        { "label": "Display", "set": { "vsync": "display" } },
+        { "label": "Clock", "set": { "vsync": "clock" } },
+        { "label": "Off", "set": { "vsync": "off" } },
+        { "label": "On", "set": { "vsync": "on" } },
+        { "label": "Mailbox", "set": { "vsync": "mailbox" } }
+      ],
+      "defaults": { "vsync": "auto" }
+    },
+    {
+      "id": "frame_rate", "label": "Frame rate", "group": "Display",
+      "help": "Above 60 the game's frame-locked counters are scaled to real time. Applies at the next start.",
+      "choices": [
+        { "label": "60 fps", "set": { "frame_rate": "60" } },
+        { "label": "90 fps", "set": { "frame_rate": "90" } },
+        { "label": "120 fps", "set": { "frame_rate": "120" } },
+        { "label": "144 fps", "set": { "frame_rate": "144" } },
+        { "label": "165 fps", "set": { "frame_rate": "165" } },
+        { "label": "180 fps", "set": { "frame_rate": "180" } },
+        { "label": "240 fps", "set": { "frame_rate": "240" } },
+        { "label": "360 fps", "set": { "frame_rate": "360" } },
+        { "label": "480 fps", "set": { "frame_rate": "480" } },
+        { "label": "720 fps", "set": { "frame_rate": "720" } },
+        { "label": "960 fps", "set": { "frame_rate": "960" } }
+      ],
+      "defaults": { "frame_rate": "60" }
+    },
+    {
+      "id": "cutscene_fps", "label": "Cutscene frame rate", "group": "Display",
+      "help": "30 or 60 fps at a 60 fps frame rate; above 60 the cutscenes follow the frame rate.",
+      "choices": [
+        { "label": "30 fps", "set": { "cutscene_fps": "30" } },
+        { "label": "60 fps", "set": { "cutscene_fps": "60" } }
+      ],
+      "defaults": { "cutscene_fps": "30" }
+    },
+    {
+      "id": "resolution_scale", "label": "Internal resolution", "group": "Graphics",
+      "help": "What the game renders at, times its own size.",
+      "choices": [
+        { "label": "0.4x", "set": { "resolution_scale": "0.4" } },
+        { "label": "0.5x", "set": { "resolution_scale": "0.5" } },
+        { "label": "0.6x", "set": { "resolution_scale": "0.6" } },
+        { "label": "0.75x", "set": { "resolution_scale": "0.75" } },
+        { "label": "0.8x", "set": { "resolution_scale": "0.8" } },
+        { "label": "1x", "set": { "resolution_scale": "1.0" } },
+        { "label": "1.2x", "set": { "resolution_scale": "1.2" } },
+        { "label": "1.6x", "set": { "resolution_scale": "1.6" } },
+        { "label": "2x", "set": { "resolution_scale": "2.0" } },
+        { "label": "2.4x", "set": { "resolution_scale": "2.4" } },
+        { "label": "3x", "set": { "resolution_scale": "3.0" } }
+      ],
+      "defaults": { "resolution_scale": "1.0" }
+    },
+    {
+      "id": "aspect", "label": "Picture fit", "group": "Graphics",
+      "help": "Keep the picture's shape with bars, or stretch it to fill the window.",
+      "choices": [
+        { "label": "Keep shape", "set": { "aspect": "keep" } },
+        { "label": "Stretch", "set": { "aspect": "stretch" } }
+      ],
+      "defaults": { "aspect": "keep" }
+    },
+    {
+      "id": "aspect_ratio", "label": "Aspect ratio", "group": "Graphics",
+      "help": "The shape of the game's picture. Auto follows the monitor.",
+      "choices": [
+        { "label": "16:9", "set": { "aspect_ratio": "16:9" } },
+        { "label": "Auto", "set": { "aspect_ratio": "auto" } },
+        { "label": "16:10", "set": { "aspect_ratio": "16:10" } },
+        { "label": "21:9", "set": { "aspect_ratio": "21:9" } },
+        { "label": "32:9", "set": { "aspect_ratio": "32:9" } }
+      ],
+      "defaults": { "aspect_ratio": "16:9" }
+    },
+    {
+      "id": "hud_area", "label": "HUD area", "group": "Graphics",
+      "help": "Anchor the corner HUD to the screen's edges, or keep it within 16:9.",
+      "choices": [
+        { "label": "Screen", "set": { "hud_area": "screen" } },
+        { "label": "16:9", "set": { "hud_area": "16:9" } }
+      ],
+      "defaults": { "hud_area": "screen" }
+    },
+    {
+      "id": "hdr", "label": "HDR", "group": "Graphics",
+      "help": "Auto follows the desktop's HDR, and highlights go above white.",
+      "choices": [
+        { "label": "Auto", "set": { "hdr": "auto" } },
+        { "label": "Off", "set": { "hdr": "off" } },
+        { "label": "On", "set": { "hdr": "on" } }
+      ],
+      "defaults": { "hdr": "auto" }
+    },
+    {
+      "id": "hdr_format", "label": "HDR format", "group": "Graphics", "advanced": true,
+      "help": "HDR10 (10-bit PQ) or scRGB (16-bit linear float).",
+      "choices": [
+        { "label": "HDR10", "set": { "hdr_format": "hdr10" } },
+        { "label": "scRGB", "set": { "hdr_format": "scrgb" } }
+      ],
+      "defaults": { "hdr_format": "hdr10" }
+    },
+    {
+      "id": "hdr_paper_white", "label": "HDR white", "group": "Graphics", "advanced": true,
+      "help": "How bright the game's white is with HDR on; Auto follows the desktop.",
+      "choices": [
+        { "label": "Auto", "set": { "hdr_paper_white": "auto" } },
+        { "label": "100 nits", "set": { "hdr_paper_white": "100" } },
+        { "label": "150 nits", "set": { "hdr_paper_white": "150" } },
+        { "label": "200 nits", "set": { "hdr_paper_white": "200" } },
+        { "label": "250 nits", "set": { "hdr_paper_white": "250" } },
+        { "label": "300 nits", "set": { "hdr_paper_white": "300" } },
+        { "label": "400 nits", "set": { "hdr_paper_white": "400" } }
+      ],
+      "defaults": { "hdr_paper_white": "auto" }
+    },
+    {
+      "id": "hdr_peak", "label": "HDR peak", "group": "Graphics", "advanced": true,
+      "help": "Your monitor's peak brightness in nits, for bright highlights.",
+      "choices": [
+        { "label": "Auto", "set": { "hdr_peak": "auto" } },
+        { "label": "400 nits", "set": { "hdr_peak": "400" } },
+        { "label": "600 nits", "set": { "hdr_peak": "600" } },
+        { "label": "800 nits", "set": { "hdr_peak": "800" } },
+        { "label": "1000 nits", "set": { "hdr_peak": "1000" } },
+        { "label": "1500 nits", "set": { "hdr_peak": "1500" } },
+        { "label": "2000 nits", "set": { "hdr_peak": "2000" } },
+        { "label": "4000 nits", "set": { "hdr_peak": "4000" } }
+      ],
+      "defaults": { "hdr_peak": "auto" }
+    },
+    {
+      "id": "hdr_gamma", "label": "HDR gamma", "group": "Graphics", "advanced": true,
+      "help": "Gamma 2.2 (deep blacks) or sRGB (lighter darks).",
+      "choices": [
+        { "label": "Gamma 2.2", "set": { "hdr_gamma": "2.2" } },
+        { "label": "sRGB", "set": { "hdr_gamma": "srgb" } }
+      ],
+      "defaults": { "hdr_gamma": "2.2" }
+    },
+    {
+      "id": "button_prompts", "label": "Button prompts", "group": "Controls", "in": "controllers",
+      "help": "Auto follows the controller or keyboard you use.",
+      "choices": [
+        { "label": "Auto", "set": { "general/button_prompts": "auto" } },
+        { "label": "PlayStation", "set": { "general/button_prompts": "playstation" } },
+        { "label": "Xbox", "set": { "general/button_prompts": "xbox" } },
+        { "label": "Switch", "set": { "general/button_prompts": "switch" } },
+        { "label": "Keyboard", "set": { "general/button_prompts": "keyboard" } }
+      ],
+      "defaults": { "general/button_prompts": "auto" }
+    },
+    {
+      "id": "swap_confirm", "label": "Swap confirm", "group": "Controls", "in": "controllers",
+      "help": "Menus only: B confirms and A goes back.",
+      "choices": [
+        { "label": "Off", "set": { "general/swap_confirm": "off" } },
+        { "label": "On", "set": { "general/swap_confirm": "on" } }
+      ],
+      "defaults": { "general/swap_confirm": "off" }
+    },
+    {
+      "id": "layout", "label": "Face buttons", "group": "Controls", "in": "controllers",
+      "help": "Position uses Nintendo's layout; Printed letter follows the letters on Xbox and PlayStation pads.",
+      "choices": [
+        { "label": "Auto", "set": { "general/layout": "auto" } },
+        { "label": "Position", "set": { "general/layout": "positional" } },
+        { "label": "Printed letter", "set": { "general/layout": "labels" } }
+      ],
+      "defaults": { "general/layout": "auto" }
+    },
+    {
+      "id": "input", "label": "Input devices", "group": "Controls", "in": "controllers",
+      "help": "Controllers, keyboard and mouse, or both together.",
+      "choices": [
+        { "label": "Both", "set": { "general/input": "both" } },
+        { "label": "Keyboard only", "set": { "general/input": "keyboard" } },
+        { "label": "Controller only", "set": { "general/input": "controller" } }
+      ],
+      "defaults": { "general/input": "both" }
+    },
+    {
+      "id": "mouse_camera", "label": "Mouse right stick", "group": "Controls", "in": "controllers",
+      "help": "Steer Cheshire with the mouse as well as the keys.",
+      "choices": [
+        { "label": "Off", "set": { "keyboard/mouse_camera": "off" } },
+        { "label": "On", "set": { "keyboard/mouse_camera": "on" } }
+      ],
+      "defaults": { "keyboard/mouse_camera": "off" }
+    },
+    {
+      "id": "mouse_invert_y", "label": "Mouse invert Y", "group": "Controls", "in": "controllers",
+      "help": "Flip the mouse's up and down for the right stick.",
+      "choices": [
+        { "label": "Off", "set": { "keyboard/mouse_invert_y": "off" } },
+        { "label": "On", "set": { "keyboard/mouse_invert_y": "on" } }
+      ],
+      "defaults": { "keyboard/mouse_invert_y": "off" }
+    }
+  ],
+  "actions": [
+    { "id": "saves", "label": "Saves", "help": "Your save slots.", "open": "saves" },
+    { "id": "logs", "label": "Logs", "help": "The game's logs from its last five runs, for a bug report.", "open": "logs" }
+  ]
+}

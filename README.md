@@ -5,6 +5,10 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
 # Storybook
 
 An unofficial static recompilation of **Bayonetta Origins: Cereza and the Lost Demon** (Nintendo Switch, Title ID `0100CF5010FEC000`, `nnSdk 13.3.2`) for PC, built on the [Affogato](https://github.com/Zexyen/Affogato) recompilation template. It builds the game on your PC from your own legally dumped copy.
@@ -46,6 +50,21 @@ tools/sbbuild/target/release/sbbuild setup --dump dump
 mkdir -p build/run && cd build/run
 SB_ROMFS=../../targets/romfs ../storybook-game ../../targets/exefs/main.elf
 ```
+
+## RecompLauncher
+
+Storybook ships [`recomplauncher.json`](recomplauncher.json) in every release for [RecompLauncher](https://recomplauncher.com):
+pick your NSP/XCI file (with your `prod.keys`) or your extracted dump folder there and it builds the game with no window
+(`storybook-launcher --prepare`, with `sbbuild setup`'s arguments), shows the display, graphics and controller settings
+on the game's page, and starts the game with `storybook-launcher --play`.
+
+Started by RecompLauncher (`RECOMPLAUNCHER=1`), the launcher does not look for updates, as RecompLauncher installs them,
+and your settings, saves, logs (the last five runs) and shader caches are kept in the game folder's `recompdata/`
+(`--data <folder>` or `SB_DATA` does the same anywhere, and copies in the settings and saves you had the first time),
+while the built game stays in `build/` and `targets/`. Big Picture mode starts the game borderless when `graphics.ini`
+says windowed, and with Button prompts on Auto the prompts follow the controller RecompLauncher names until the game
+sees one. On Linux a release comes as a `.tar.gz` and as an `.AppImage` of the same folder, which RecompLauncher unpacks
+when it installs it.
 
 ## Layout
 

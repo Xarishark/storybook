@@ -213,6 +213,8 @@ static void opt_path(char *out) {
         if (s) { *s = 0; snprintf(out, MAX_PATH, "%s\\graphics.ini", tmp); } else snprintf(out, MAX_PATH, "graphics.ini");
         return;
     }
+    const char *d = getenv("SB_DATA");      /* [storybook] the launcher's data folder (--data, RECOMPLAUNCHER_DATA): its config\ */
+    if (d && d[0]) { snprintf(out, MAX_PATH, "%s\\config\\graphics.ini", d); return; }
     GetModuleFileNameA(NULL, exe, MAX_PATH);
     char *s = strrchr(exe, '\\'), *s2 = strrchr(exe, '/');      /* [storybook] '/' on Linux: build/storybook-game/../config was not a folder, the file was never read */
     if (s2 > s) s = s2;
@@ -225,6 +227,8 @@ static int upscaler_of(const char *v) {      /* [storybook] issue 118: GfxOption
     for (int i = 1; i < 6; i++) if (!_stricmp(v, k[i])) return i;
     return 0;
 }
+/* [storybook] -1 not asked yet; 1: started in RecompLauncher's Big Picture mode, until a Display mode is picked in the panel */
+static int g_bigpicture = -1;
 static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     (void)once; (void)ctx;
     GfxOptions *o = arg ? (GfxOptions *)arg : &g_opt;      /* [storybook] arg: gfx_option_set reads the file again into a copy */
@@ -297,6 +301,11 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     {   /* [storybook] SB_WINDOW=<w>x<h> wins over width / height (window size in the desktop's units, as the keys) */
         const char *e = getenv("SB_WINDOW"); int w, h;
         if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 180 && w <= 16384 && h <= 16384) { o->width = w; o->height = h; }
+    }
+    if (g_bigpicture < 0) { const char *m = getenv("RECOMPLAUNCHER_MODE"); g_bigpicture = m && !_stricmp(m, "bigpicture"); }
+    if (g_bigpicture && o->window_mode == 0) {      /* [storybook] RecompLauncher's Big Picture mode: a windowed start fills the monitor */
+        o->window_mode = 1;
+        if (!arg) printf("graphics options: window=borderless (RecompLauncher's Big Picture mode; graphics.ini says windowed, and is kept)\n");
     }
     if (!getenv("SB_MODEL_LOD")) _putenv_s("SB_MODEL_LOD", o->model_lod_high ? "highest" : "game");      /* [storybook] read by the game library */
     else o->model_lod_high = !_stricmp(getenv("SB_MODEL_LOD"), "highest");
@@ -490,6 +499,7 @@ int gfx_ini_refresh(const char *path) {
 }
 int gfx_option_set(const char *key, const char *val) {
     const char *path = gfx_options()->path;
+    if (!_stricmp(key, "window")) g_bigpicture = 0;      /* the player's pick counts from now on, Windowed too */
     size_t len, vs, ve, vl = strlen(val), done = 0;
     char *b = ini_read_all(path, &len), tmp[MAX_PATH + 8];
     int crlf = !b || strstr(b, "\r\n") != NULL;
