@@ -298,21 +298,12 @@
       "defaults": { "general/button_prompts": "auto" }
     },
     {
-      "id": "swap_confirm", "label": "Swap confirm", "group": "Controls", "in": "controllers",
-      "help": "Menus only: B confirms and A goes back.",
-      "choices": [
-        { "label": "Off", "set": { "general/swap_confirm": "off" } },
-        { "label": "On", "set": { "general/swap_confirm": "on" } }
-      ],
-      "defaults": { "general/swap_confirm": "off" }
-    },
-    {
       "id": "layout", "label": "Face buttons", "group": "Controls", "in": "controllers",
-      "help": "Position uses Nintendo's layout; Printed letter follows the letters on Xbox and PlayStation pads.",
+      "help": "Which button is A, and so confirms. Nintendo: the right one. Xbox / PlayStation: the one marked A, or Cross.",
       "choices": [
         { "label": "Auto", "set": { "general/layout": "auto" } },
-        { "label": "Position", "set": { "general/layout": "positional" } },
-        { "label": "Printed letter", "set": { "general/layout": "labels" } }
+        { "label": "Nintendo", "set": { "general/layout": "positional" } },
+        { "label": "Xbox / PlayStation", "set": { "general/layout": "labels" } }
       ],
       "defaults": { "general/layout": "auto" }
     },

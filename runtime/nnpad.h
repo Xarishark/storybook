@@ -18,11 +18,8 @@ typedef struct {
 int  nnpad_button_prompts(void);                /* [Recomps#1] [general] button_prompts: 1 switch, 2 playstation, 3 xbox, 4 keyboard (auto resolved) */
 void nnpad_prompts_used(int keyboard);          /* player 1 used a pad (0) or the keyboard / mouse (1): button_prompts = auto follows */
 int  nnpad_prompts_by_letter(void);             /* [Recomps#1] finding 148: player 1's face buttons by printed letter (A = the bottom button) */
-int  nnpad_menu_swapped(void);                  /* [storybook] [general] swap_confirm, for the device in use: menus confirm with B, back with A */
 const char *nnpad_prompts_setting(void);
 int  nnpad_prompts_set(const char *val);
-const char *nnpad_menu_swap_setting(void);
-int  nnpad_menu_swap_set(const char *val);
 const char *nnpad_layout_setting(void);
 int  nnpad_layout_set(const char *val);
 int  nnpad_init(void);                           /* SDL up (no video, no window); 0 = failed. Also loads controllers.ini. */
