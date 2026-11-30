@@ -105,7 +105,7 @@ static const Row k_rows[] = {
     {"aspect", "Picture fit", "Keep shape: the picture keeps its shape, with black bars on a window of another shape. Stretch: it fills the window.", NULL, "keep", A_LIVE, 0,
      {"keep", "stretch"}, {"Keep shape", "Stretch"}, 0, 0},
     {"aspect_ratio", "Aspect ratio", "The shape of the game's picture. Auto follows the monitor's shape. Wider than 16:9 expands horizontally; 16:10 expands vertically. Applies at the next start.", "RECOMPS_ASPECT", "16:9", A_RESTART, 0,
-     {"16:9", "auto", "16:10", "21:9", "32:9"}, {"16:9", "Auto", "16:10", "21:9", "32:9"}, 0, 0},
+     {"16:9", "auto"}, {"16:9", "Auto"}, 0, 0},
     {"hud_area", "HUD area", "Screen: corner HUD elements anchor to the screen edges on 16:10 and ultrawide. 16:9: kept inside a centred 16:9 safe area.", "RECOMPS_HUD_CENTRE", "screen", A_LIVE, 0,
      {"screen", "16:9"}, {"Screen", "16:9"}, 0, 0},
     {"button_prompts", "Button prompts", "Which buttons the game shows. Auto follows what you use, pad, keyboard or mouse. The others always show that set.", NULL, "auto", A_PROMPTS, 0,
@@ -285,7 +285,7 @@ static void menu_init(void) {                              /* the first opening:
             else snprintf(g_raw[i], sizeof g_raw[i], "%s", v);
         }
         g_start[i] = g_cur[i];
-        g_lock_why[i] = g_env_set[i] ? 1 : o->profile == 1 && (!strcmp(r->key, "vsync") || !strcmp(r->key, "resolution_scale")) ? 2 : 0;
+        g_lock_why[i] = g_env_set[i] ? 1 : o->profile == 1 && (!strcmp(r->key, "vsync") || !strcmp(r->key, "resolution_scale")) ? 2 : r->apply == A_SIZE && g_cur[i - 1] ? 3 : 0;   /* 3: not windowed (the window row is the one above) */
     }
     controls_sync();
     if (!row_on(g_sel)) page_go();
@@ -1016,6 +1016,7 @@ static void draw_panel_words(int W, int H, float s) {
     if (g_cap >= 0) { snprintf(st_txt, sizeof st_txt, "Waiting for input... (Esc cancels)"); sc = C_CRIMSON; }
     else if (g_status[0]) { snprintf(st_txt, sizeof st_txt, "%s", g_status); sc = C_FOREST; }
     else if (g_lock_why[g_sel] == 1) { snprintf(st_txt, sizeof st_txt, "Set by environment variable %s", k_rows[g_sel].env); sc = C_MUTE; }
+    else if (g_lock_why[g_sel] == 3) { snprintf(st_txt, sizeof st_txt, "Borderless and fullscreen use the monitor's size"); sc = C_MUTE; }
     else if (g_lock_why[g_sel] == 2) { snprintf(st_txt, sizeof st_txt, "Set by profile = low in graphics.ini"); sc = C_MUTE; }
     else if (row_restart(g_sel)) { snprintf(st_txt, sizeof st_txt, "Saved; applies %s", k_rows[g_sel].apply == A_SCALE ? "when this panel closes" : "at the next start"); sc = C_INK; dot = 1; }
     else if (g_cur[g_sel] != g_start[g_sel]) { snprintf(st_txt, sizeof st_txt, "Applied and saved"); sc = C_FOREST; }
@@ -1281,7 +1282,9 @@ static void set_value(int i, int k) {                    /* value k of row i: wr
     switch (r->apply) {
     case A_CUT: game_cutscene_fps = atoi(r->val[k]) == 60 ? 60 : 30; break;
     case A_VSYNC: display_vsync_apply(); add_work(2); break;
-    case A_WINDOW: case A_SIZE: if (!display_window_apply()) g_nowin = 1; break;
+    case A_WINDOW: if (g_lock_why[i + 1] != 1) g_lock_why[i + 1] = k ? 3 : 0;      /* the size row below: borderless and fullscreen take the monitor's */
+        /* fallthrough */
+    case A_SIZE: if (!display_window_apply()) g_nowin = 1; break;
     case A_SCALE: if (!g_open) add_work(4); break;         /* (the panel: when it closes) */
     default: break;
     }

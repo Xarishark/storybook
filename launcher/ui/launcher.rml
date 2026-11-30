@@ -192,20 +192,21 @@
 		<h1>Settings</h1>
 		<p>How the book is read.</p>
 	</div>
+	<!-- mousedown, not click: RmlUi sends a click to the nearest focusable ancestor, and these rows are focus: none -->
 	<div class="list tabs-list">
-		<div class="item tab-item" data-class-on="tab == 0" data-event-click="tab(0)">
+		<div class="item tab-item" data-class-on="tab == 0" data-event-mousedown="tab(0)">
 			<div class="brush"></div>
 			<div class="ring" data-if="tab == 0"><span class="badge">1</span></div>
 			<img class="sring" data-if="tab != 0" src="gen:pb_ring?s=empty"/>
 			<span class="lbl">Display</span>
 		</div>
-		<div class="item tab-item" data-class-on="tab == 1" data-event-click="tab(1)">
+		<div class="item tab-item" data-class-on="tab == 1" data-event-mousedown="tab(1)">
 			<div class="brush"></div>
 			<div class="ring" data-if="tab == 1"><span class="badge">2</span></div>
 			<img class="sring" data-if="tab != 1" src="gen:pb_ring?s=empty"/>
 			<span class="lbl">Graphics</span>
 		</div>
-		<div class="item tab-item" data-class-on="tab == 2" data-event-click="tab(2)">
+		<div class="item tab-item" data-class-on="tab == 2" data-event-mousedown="tab(2)">
 			<div class="brush"></div>
 			<div class="ring" data-if="tab == 2"><span class="badge">3</span></div>
 			<img class="sring" data-if="tab != 2" src="gen:pb_ring?s=empty"/>
@@ -221,7 +222,7 @@
 	</div>
 	<div class="settings-col">
 		<div class="kick">{{ tab == 0 ? 'CHAPTER I · DISPLAY' : tab == 1 ? 'CHAPTER II · GRAPHICS' : 'CHAPTER III · CONTROLS' }}</div>
-		<div data-for="s, i : settings" class="srow setting autofocus" data-attr-index="s.index" data-style-nav-up="i == 0 ? 'none' : 'vertical'" data-style-animation="leaving ? '0.2s cubic-in fade-out' : (0.22 + 0.045 * i) + 's cubic-out rise-r' + tab">
+		<div data-for="s, i : settings" class="srow setting autofocus" data-class-off="s.off" data-attr-index="s.index" data-style-nav-up="i == 0 ? 'none' : 'vertical'" data-style-animation="leaving ? '0.2s cubic-in fade-out' : (0.22 + 0.045 * i) + 's cubic-out rise-r' + tab">
 			<div class="brush"></div>
 			<div class="k"><div class="name">{{ s.name }}</div><div class="note">{{ s.note }}</div></div>
 			<span class="v"><span class="arrow" data-event-click="setting(s.index, -1)">‹</span><span class="value" data-style-animation="s.bump">{{ s.value }}</span><span class="arrow" data-event-click="setting(s.index, 1)">›</span></span>
