@@ -76,7 +76,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "name=Recomp-$v-linux-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+          echo "name=Storybook-$v-linux-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
 
       - name: Packages
         run: |
@@ -231,7 +231,7 @@ jobs:
         run: |
           arch="${{ matrix.arch }}"
           name="${{ steps.version.outputs.name }}"
-          app="Recomp-${{ steps.version.outputs.version }}-$arch.AppImage"   # no "linux" in it: every AppImage is (the AppImage catalog's rule)
+          app="Storybook-${{ steps.version.outputs.version }}-$arch.AppImage"   # no "linux" in it: every AppImage is (the AppImage catalog's rule)
           curl -sSfL -o "$RUNNER_TEMP/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_TAG/appimagetool-$arch.AppImage"
           curl -sSfL -o "$RUNNER_TEMP/runtime-$arch" "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_TAG/runtime-$arch"
           chmod +x "$RUNNER_TEMP/appimagetool"
@@ -275,7 +275,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "name=Recomp-$v-windows-x86_64" >> "$GITHUB_OUTPUT"
+          echo "name=Storybook-$v-windows-x86_64" >> "$GITHUB_OUTPUT"
 
       - name: Packages
         run: |
@@ -485,7 +485,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "name=Recomp-$v-windows-x86_64" >> "$GITHUB_OUTPUT"
+          echo "name=Storybook-$v-windows-x86_64" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4
         with:
@@ -514,7 +514,7 @@ jobs:
           files: dist/*.zip
 
   # macOS (experimental, Apple silicon): the launcher, its bundle and the build tool, attached to the release as
-  # Recomp-<tag>-macos-arm64.tar.gz (the name the launcher on a Mac looks for). No prebuilt/ and no deps/llvm: the player's Mac builds the runtime
+  # Storybook-<tag>-macos-arm64.tar.gz (the name the launcher on a Mac looks for). No prebuilt/ and no deps/llvm: the player's Mac builds the runtime
   # too, with Apple's Command Line Tools against its own Homebrew libraries (README, "Build (macOS)"; Homebrew's FFmpeg is a
   # GPL build with versioned names, so it is neither shipped nor linked against here for the player).
   macos:
@@ -528,7 +528,7 @@ jobs:
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "name=Recomp-$v-macos-arm64" >> "$GITHUB_OUTPUT"
+          echo "name=Storybook-$v-macos-arm64" >> "$GITHUB_OUTPUT"
 
       - name: Packages
         run: brew install ninja freetype sdl3 molten-vk vulkan-loader vulkan-headers glslang spirv-tools ffmpeg
