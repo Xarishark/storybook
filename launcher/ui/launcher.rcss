@@ -325,6 +325,8 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .srow:focus .k .note { color: #d9e6ef; }
 .srow:focus .v, .srow:focus .v .arrow { color: #f7f5ef; }
 
+.srow.off { opacity: 0.45; }   /* a row that does nothing now: the window's size when it is not windowed */
+
 .srow.tex { tab-index: none; border-bottom-color: transparent; margin-top: 6dp; }
 .srow.tex .v { width: 158dp; justify-content: flex-end; gap: 8dp; }
 .srow.tex .btn { height: 36dp; line-height: 36dp; font-size: 15dp; padding: 0 18dp; nav: vertical; }

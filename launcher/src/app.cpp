@@ -110,7 +110,7 @@ const std::vector<SettingDef>& setting_defs()
 		{"hdr_gamma", "HDR gamma", "Gamma 2.2 (deep blacks) or sRGB (lighter darks)", {{"2.2", "Gamma 2.2"}, {"srgb", "sRGB"}}, 1},
 		{"aspect", "Picture fit", "Keep the picture's shape, or fill the window", {{"keep", "Keep shape"}, {"stretch", "Stretch"}}, 1},
 		{"aspect_ratio", "Aspect ratio", "Game picture shape; Auto follows the monitor",
-			{{"16:9", "16:9"}, {"auto", "Auto"}, {"16:10", "16:10"}, {"21:9", "21:9"}, {"32:9", "32:9"}}, 1},
+			{{"16:9", "16:9"}, {"auto", "Auto"}}, 1},
 		{"hud_area", "HUD area", "Anchor corner HUD to screen edges or keep within 16:9",
 			{{"screen", "Screen"}, {"16:9", "16:9"}}, 1},
 		{"button_prompts", "Button prompts", "Auto follows what you use",
@@ -170,6 +170,11 @@ std::string read_setting(const std::string& config, const SettingDef& d)
 	if (!std::strcmp(d.key, "size"))
 		return ini_get(ini, "", "width", "1280") + "x" + ini_get(ini, "", "height", "720");
 	return ini_get(ini, d.section, d.key, default_value(d));
+}
+// borderless and fullscreen take the monitor's size, so the window size row is greyed out (pcmenu.c's lock 3)
+bool setting_off(const std::string& config, const SettingDef& d)
+{
+	return !std::strcmp(d.key, "size") && ini_get(config + d.file, "", "window", "windowed") != "windowed";
 }
 void write_setting(const std::string& config, const SettingDef& d, const std::string& value)
 {
@@ -412,6 +417,7 @@ void App::bind_model()
 		h.RegisterMember("value", &SettingRow::value);
 		h.RegisterMember("index", &SettingRow::index);
 		h.RegisterMember("bump", &SettingRow::bump);
+		h.RegisterMember("off", &SettingRow::off);
 	}
 	c.RegisterArray<std::vector<CheckRow>>();
 	c.RegisterArray<std::vector<StepRow>>();
@@ -1332,7 +1338,7 @@ void App::refresh_settings(int bumped)
 		}
 		const int b = n < 64 ? bump_count[n] : 0;   // the value nudges the way it went; two names a direction, so a second change the same way starts it again
 		settings.push_back({d.name, d.note, shown, int(n),
-			b == 0 ? Rml::String("none") : Rml::String("0.22s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b")});
+			b == 0 ? Rml::String("none") : Rml::String("0.22s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b"), setting_off(paths.config, d)});
 	}
 	model.DirtyVariable("settings");
 	if (row_count != int(settings.size()))
@@ -1382,6 +1388,8 @@ void App::step_setting(int index, int dir)
 	if (index < 0 || index >= int(defs.size()))
 		return;
 	const SettingDef& d = defs[size_t(index)];
+	if (setting_off(paths.config, d))
+		return;
 	write_setting(paths.config, d, d.options[size_t(next_option(d, read_setting(paths.config, d), dir))].first);
 	if (index < 64)
 		bump_count[index] = (std::abs(bump_count[index]) + 1) * (dir < 0 ? -1 : 1);
