@@ -68,7 +68,7 @@ enum {
     A_MCAM, A_MSENS, A_MINV, A_KB_BIND, A_KB_RESET,
     A_PAD_BIND, A_PAD_RESET
 };
-#define ROW_VALUES 12
+#define ROW_VALUES 16
 typedef struct {
     const char *key, *label, *help, *env, *dflt;           /* dflt: the reader's value when the key is not in the file */
     int apply, optional;
@@ -92,6 +92,11 @@ static const Row k_rows[] = {
     {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
      {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
+    {"upscaler", "Upscaling", "Experimental. Native AA smooths edges over frames; Quality to Ultra Performance upscale a smaller scene. DLSS (Windows, Linux) and FSR 4 (Windows) need Get DLSS / Get FSR 4 in the launcher's Upscaling settings, else FSR 3.1 runs. Applies when this panel closes.", "SB_UPSCALER", "off", A_SCALE, 0,
+     {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "dlss_ultra_performance",
+      "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance"},
+     {"Off", "FSR 3 Native AA", "FSR 3 Quality", "FSR 3 Balanced", "FSR 3 Performance", "FSR 3 Ultra Performance", "DLAA", "DLSS Quality", "DLSS Balanced", "DLSS Performance", "DLSS Ultra Performance",
+      "FSR 4 Native AA", "FSR 4 Quality", "FSR 4 Balanced", "FSR 4 Performance", "FSR 4 Ultra Performance"}, 0, 0},      /* [storybook] Witch-Time issue 190: the DLSS values need an NVIDIA RTX GPU and the player's nvngx_dlss.dll (Linux: libnvidia-ngx-dlss.so.<version>); else FSR runs */
     {"hdr", "HDR", "Auto: HDR output while the desktop's HDR is on for this monitor. The scene's lights go above white, up to HDR peak; menus and the HUD stay at white.", NULL, "auto", A_LIVE, 0,
      {"auto", "off", "on"}, {"Auto", "Off", "On"}, 0, 0},
     {"hdr_format", "HDR format", "HDR10: 10-bit PQ BT.2020. scRGB: 16-bit linear float (where supported by the display driver).", NULL, "hdr10", A_LIVE, 0,

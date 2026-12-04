@@ -198,6 +198,13 @@ int main(int argc, char **argv) {
     pcmenu_take_work(); change(rs, 1, 0); assert(row_restart(rs) && !(g_work & 4));      /* 1.6 -> 2.0: applies when the panel closes */
     change(rs, 1, 0); change(rs, 1, 0); change(rs, 1, 0); assert(g_cur[rs] == 10);      /* 3.0, the last: right stops there */
     change(rs, 1, 1); assert(g_cur[rs] == 0);              /* A goes round */
+    int up = row_of("upscaler");                           /* off, FSR 3.1 (1 .. 5), DLSS (6 .. 10), FSR 4 (11 .. 15), in Graphics */
+    assert(up >= 0 && row_sec(up) == 1 && row_count(up) == 16 && !gfx_options()->upscaler);
+    for (int k = 0; k < 15; k++) change(up, 1, 0);
+    assert(gfx_options()->upscaler == 15 && !strcmp(val_name(up), "FSR 4 Ultra Performance") && row_restart(up));      /* applies when the panel closes */
+    assert(gfx_ini_get("upscaler", buf, sizeof buf) && !strcmp(buf, "fsr4_ultra_performance"));
+    change(up, 1, 0); assert(g_cur[up] == 15);             /* the last: right stops there */
+    change(up, 1, 1); assert(!gfx_options()->upscaler);    /* A goes round to off */
     g_sel = rs; g_ver++;
     panel(dir, "pcmenu_1280x720", 1280, 720);
     panel(dir, "pcmenu_3840x2160", 3840, 2160);

@@ -23,7 +23,8 @@ and the link step splits the runtime from the player's tables (below).
 ```
 cargo build --release --manifest-path tools/sbbuild/Cargo.toml
 tools/sbbuild/target/release/sbbuild setup --dump <your dump folder> [--jobs N] [--only <step> | --from <step>]
-                                           [--status] [--accept-modified] [--move-dump] [--mods <folder>] [--llvm <folder>]
+                                           [--status] [--accept-modified] [--move-dump] [--accept-licenses <nvidia,amd>]
+                                           [--mods <folder>] [--llvm <folder>]
 ```
 
 `--jobs N` defaults to half the logical CPUs (at most 24), for `compile`.
@@ -68,6 +69,12 @@ Mostly for developers; `--repo <folder>` names the checkout (default: the curren
 - `mods-tree <mods folder> [<main NSO>] [--ini=<mods.ini>]` (the launcher's Mods window),
   `mods-apply <mods folder> <main NSO> <in.elf> <out.elf> [--ini=<mods.ini>]`.
 - `sha256 <file>` (the launcher's updater).
+- `runtimes --accept-licenses <nvidia,amd>`: the vendors' upscaler files (`src/runtimes.rs`), downloaded once the player
+  accepted that vendor's licence: NVIDIA DLSS (Windows and Linux) and AMD FSR 4 (Windows), each from the vendor's GitHub
+  at one pinned commit, checked against its SHA-256 and put beside `storybook-launcher(.exe)`. The launcher's Get DLSS /
+  Get FSR 4 (Settings > Upscaling) run it, and `setup --accept-licenses` (RecompLauncher's ticks) does the same before the
+  build. A file already there with the pinned SHA-256 is kept; a vendor whose files are there in another version (the
+  player's own) is left alone.
 - `nvn-procs [<sdk.elf>] [name...]`: the sdk's NVN entry points, for `games/standin/lifter/sdklift_roots.txt`.
 - `fps-census <census at 60> <census above 60> [<fps_sites.txt>] [--all]` (`Storybook's docs/STATUS.md`, "Frame rates above 60").
 - `lprof <lprof.txt> [threads (6)] [functions per list (25)]`: an `SB_LPROF` sample file (Linux).

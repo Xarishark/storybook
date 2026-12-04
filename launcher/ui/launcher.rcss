@@ -28,6 +28,7 @@ body {
 @keyframes rise-r0 { 0% { opacity: 0; transform: translateX(14dp); } 35% { opacity: 0; transform: translateX(14dp); } 100% { opacity: 1; transform: translateX(0); } }
 @keyframes rise-r1 { 0% { opacity: 0; transform: translateX(14dp); } 35% { opacity: 0; transform: translateX(14dp); } 100% { opacity: 1; transform: translateX(0); } }
 @keyframes rise-r2 { 0% { opacity: 0; transform: translateX(14dp); } 35% { opacity: 0; transform: translateX(14dp); } 100% { opacity: 1; transform: translateX(0); } }
+@keyframes rise-r3 { 0% { opacity: 0; transform: translateX(14dp); } 35% { opacity: 0; transform: translateX(14dp); } 100% { opacity: 1; transform: translateX(0); } }
 @keyframes bump-l-a { 0% { transform: translateX(0); } 35% { transform: translateX(-8dp); } 100% { transform: translateX(0); } }
 @keyframes bump-l-b { 0% { transform: translateX(0); } 35% { transform: translateX(-8dp); } 100% { transform: translateX(0); } }
 @keyframes bump-r-a { 0% { transform: translateX(0); } 35% { transform: translateX(8dp); } 100% { transform: translateX(0); } }
@@ -286,8 +287,8 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 /* scrolls when a section has more rows than the page; 532dp: the 520dp rows plus room for the scrollbar */
 .settings-rows { max-height: 562dp; padding-top: 2dp; display: flex; flex-direction: column; gap: 6dp; overflow-y: auto; }
 .settings-rows .srow { flex-shrink: 0; }
-/* Section tabs sit on the page they switch, and are underlined, not brushed: the brush means keyboard focus */
-.tabs { display: flex; flex-direction: row; align-items: center; gap: 22dp; height: 38dp; padding-left: 18dp; margin-bottom: 4dp; }
+/* Section tabs sit on the page they switch, and are underlined, not brushed: the brush means keyboard focus. 12dp gaps: four tabs fit the 532dp column */
+.tabs { display: flex; flex-direction: row; align-items: center; gap: 12dp; height: 38dp; padding-left: 18dp; margin-bottom: 4dp; }
 .tab { padding: 6dp 1dp 4dp 1dp; font-family: "Marcellus"; font-size: 15dp; letter-spacing: 3dp; text-transform: uppercase; color: #8593a3; border-bottom: 2dp transparent; focus: none; }
 .tab:hover { color: #4f6a8a; }
 .tab.on { color: #46586e; border-bottom-color: #4f6a8a; }
@@ -332,7 +333,9 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .srow.off { opacity: 0.45; }   /* a row that does nothing now: the window's size when it is not windowed */
 
 .srow.tex { tab-index: none; border-bottom-color: transparent; margin-top: 6dp; }
-.srow.tex .v { width: 158dp; justify-content: center; gap: 8dp; }
+.srow.tex:focus { color: #46586e; }   /* :focus reaches the row from its button, which has no brush behind the row: keep its text readable */
+.srow.tex:focus .k .note { color: #6b7a8c; }
+.srow.tex .v { width: auto; min-width: 158dp; justify-content: center; gap: 8dp; }   /* auto: Get DLSS and Get FSR 4 side by side */
 .srow.tex .btn { height: 36dp; line-height: 36dp; font-size: 15dp; padding: 0 18dp; nav: vertical; }
 
 /* ---- running foot: folio (left) and circular hints (right) ---- */
