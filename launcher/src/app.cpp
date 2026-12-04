@@ -115,7 +115,7 @@ const std::vector<SettingDef>& setting_defs()
 			{{"screen", "Screen"}, {"16:9", "16:9"}}, 1},
 		{"button_prompts", "Button prompts", "Auto follows what you use",
 			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 2, nullptr, "/controllers.ini", "general"},
-		{"layout", "Face buttons", "Which button is A and confirms: the right one (Nintendo) or the one marked A",
+		{"layout", "Face buttons", "Which button confirms: the right one or the one marked A",
 			{{"auto", "Auto"}, {"positional", "Nintendo"}, {"labels", "Xbox / PlayStation"}}, 2, nullptr, "/controllers.ini", "general"},
 		{"input", "Input devices", "Pads, keyboard + mouse, or both together",
 			{{"both", "Both"}, {"keyboard", "Keyboard only"}, {"controller", "Controller only"}}, 2, nullptr, "/controllers.ini", "general"},

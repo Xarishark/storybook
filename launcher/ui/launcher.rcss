@@ -57,7 +57,6 @@ body {
 .list { left: 82dp; top: 266dp; width: 412dp; display: flex; flex-direction: column; gap: 4dp; }
 .setup-list { top: 228dp; }
 .build-list { top: 228dp; }
-.tabs-list { top: 228dp; }
 
 .item {
 	position: relative;
@@ -129,10 +128,8 @@ body {
 .item:focus .ring .badge, .item.on .ring .badge { display: block; }
 .item:focus .tag, .item.on .tag { color: #d9e6ef; }
 
-/* Build steps & Settings section tabs do not steal keyboard focus from action buttons / setting rows */
-.build .item.step, .settings .item.tab-item { tab-index: none; focus: none; }
-.settings .item.tab-item:hover { color: #4f6a8a; }
-.settings .item.tab-item.on:hover { color: #f7f5ef; }
+/* Build steps do not steal keyboard focus from the action buttons */
+.build .item.step { tab-index: none; focus: none; }
 
 /* ---- right page panel (title, setup, mods) ---- */
 .panel { left: 700dp; top: 244dp; width: 452dp; display: flex; flex-direction: column; }
@@ -282,11 +279,18 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .switch.on:focus { decorator: image(gen:pill?w=104&h=56&f=4f6a8a&c=46586e&l=3 fill); }
 
 /* ---- settings screen ---- */
-.tab-note { left: 100dp; top: 404dp; width: 420dp; display: flex; flex-direction: column; }
+.tab-note { left: 100dp; top: 224dp; width: 420dp; display: flex; flex-direction: column; }
 .tab-note p.small { font-size: 15dp; line-height: 22dp; color: #6b7a8c; }
 
-.settings-col { left: 668dp; top: 112dp; width: 520dp; display: flex; flex-direction: column; gap: 6dp; }
-.settings-col .kick { margin-left: 16dp; margin-bottom: 6dp; }
+.settings-col { left: 668dp; top: 92dp; width: 532dp; display: flex; flex-direction: column; }
+/* scrolls when a section has more rows than the page; 532dp: the 520dp rows plus room for the scrollbar */
+.settings-rows { max-height: 562dp; padding-top: 2dp; display: flex; flex-direction: column; gap: 6dp; overflow-y: auto; }
+.settings-rows .srow { flex-shrink: 0; }
+/* Section tabs sit on the page they switch, and are underlined, not brushed: the brush means keyboard focus */
+.tabs { display: flex; flex-direction: row; align-items: center; gap: 22dp; height: 38dp; padding-left: 18dp; margin-bottom: 4dp; }
+.tab { padding: 6dp 1dp 4dp 1dp; font-family: "Marcellus"; font-size: 15dp; letter-spacing: 3dp; text-transform: uppercase; color: #8593a3; border-bottom: 2dp transparent; focus: none; }
+.tab:hover { color: #4f6a8a; }
+.tab.on { color: #46586e; border-bottom-color: #4f6a8a; }
 
 .srow {
 	position: relative;
@@ -328,7 +332,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .srow.off { opacity: 0.45; }   /* a row that does nothing now: the window's size when it is not windowed */
 
 .srow.tex { tab-index: none; border-bottom-color: transparent; margin-top: 6dp; }
-.srow.tex .v { width: 158dp; justify-content: flex-end; gap: 8dp; }
+.srow.tex .v { width: 158dp; justify-content: center; gap: 8dp; }
 .srow.tex .btn { height: 36dp; line-height: 36dp; font-size: 15dp; padding: 0 18dp; nav: vertical; }
 
 /* ---- running foot: folio (left) and circular hints (right) ---- */
