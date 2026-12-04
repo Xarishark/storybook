@@ -185,6 +185,7 @@ int main(int argc, char **argv) {
     int vsr = row_of("vsync");
     int hdrr = row_of("hdr"), hfmt = row_of("hdr_format"), hpw = row_of("hdr_paper_white"), hpk = row_of("hdr_peak"), hgam = row_of("hdr_gamma");
     assert(hdrr >= 0 && hfmt >= 0 && hpw >= 0 && hpk >= 0 && hgam >= 0);
+    sec_go(1);
     assert(row_on(hdrr) && !row_on(hfmt) && !row_on(hpw) && !row_on(hpk) && !row_on(hgam));
     g_hdr_on = 1;
     assert(row_on(hdrr) && row_on(hfmt) && row_on(hpw) && row_on(hpk) && row_on(hgam));
@@ -200,7 +201,7 @@ int main(int argc, char **argv) {
     g_sel = rs; g_ver++;
     panel(dir, "pcmenu_1280x720", 1280, 720);
     panel(dir, "pcmenu_3840x2160", 3840, 2160);
-    g_sel = vsr; g_ver++;
+    sec_go(0); g_sel = vsr; g_ver++;
     panel(dir, "pcmenu_1920x1080", 1920, 1080);
     /* Quit to desktop (issues 212, 277): the first press asks, a move away forgets it, the second press quits; left / right do nothing */
     int quit = row_of("quit");
@@ -215,6 +216,7 @@ int main(int argc, char **argv) {
     /* Keyboard & Mouse and Controller Buttons remapping pages */
     {
         int kb_page = row_of("kb_controls"), pad_page = row_of("pad_controls");
+        sec_go(2);
         assert(kb_page >= 0 && pad_page >= 0 && row_on(kb_page) && row_on(pad_page));
         assert(activate(kb_page, 1) && g_page == 1);
         int kb_l = row_of("kb_l"), kb_zl = row_of("kb_zl"), kb_rst = row_of("kb_reset"), mcam = row_of("mouse_camera");
