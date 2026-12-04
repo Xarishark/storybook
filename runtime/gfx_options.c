@@ -151,6 +151,20 @@ static const char *const k_default_ini =
 ";   GPU time a frame, more at higher internal resolutions.\r\n"
 ";   fsr3_quality .. fsr3_ultra_performance: the scene is drawn smaller (1/1.5, 1/1.7, 1/2, 1/3 of the internal resolution\r\n"
 ";   across, never below 900p) and FSR 3.1 upscales it to the internal resolution: faster, a little softer. Above 900p only.\r\n"
+"; upscaler = ... | dlaa | dlss_quality | dlss_balanced | dlss_performance | dlss_ultra_performance      (experimental, untested)\r\n"
+";   NVIDIA DLSS in FSR's place at the same scales (dlaa: at the internal resolution). NVIDIA RTX on Windows or Linux, and\r\n"
+";   it needs NVIDIA's DLSS file beside storybook-launcher(.exe), which is not shipped here: the launcher downloads it\r\n"
+";   from NVIDIA's GitHub once you accept NVIDIA's licence (Settings > Upscaling > Get DLSS; RecompLauncher: the NVIDIA\r\n"
+";   DLSS tick), or put your own copy there: nvngx_dlss.dll on Windows (from a game that has DLSS), or\r\n"
+";   libnvidia-ngx-dlss.so.<version> on Linux (from NVIDIA's DLSS SDK). Without it, or on another GPU, the FSR 3.1 mode\r\n"
+";   of the same name runs instead.\r\n"
+"; upscaler = ... | fsr4 | fsr4_quality | fsr4_balanced | fsr4_performance | fsr4_ultra_performance      (experimental, untested)\r\n"
+";   AMD FSR 4 in FSR 3.1's place at the same scales (fsr4: at the internal resolution). AMD Radeon RX 6000 or newer on\r\n"
+";   Windows with Adrenalin 26.10.1 or newer, and it needs amd_fidelityfx_loader_vk.dll and amd_fidelityfx_upscaler_vk.dll\r\n"
+";   beside storybook-launcher.exe, which are not shipped here: the launcher downloads them from AMD's GitHub once you\r\n"
+";   accept AMD's licence (Settings > Upscaling > Get FSR 4; RecompLauncher: the AMD FSR 4 tick), or put your own copies\r\n"
+";   there (FSR SDK 2.4.0 or newer, or a Vulkan game that has FSR 4; the driver's amdxcffx64.dll is for DirectX 12 and\r\n"
+";   does not work). Without them, or on another GPU, the FSR 3.1 mode of the same name runs instead.\r\n"
 ";   Applies when the PC settings panel closes.\r\n"
 "upscaler = off\r\n"
 "\r\n"
@@ -223,8 +237,10 @@ static void opt_path(char *out) {
     if (!_fullpath(out, tmp, MAX_PATH)) snprintf(out, MAX_PATH, "%s", tmp);
 }
 static int upscaler_of(const char *v) {      /* [storybook] issue 118: GfxOptions.upscaler; an unknown value is off */
-    static const char *const k[] = {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance"};
-    for (int i = 1; i < 6; i++) if (!_stricmp(v, k[i])) return i;
+    static const char *const k[] = {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance",
+                                    "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "dlss_ultra_performance",      /* [storybook] Witch-Time issue 190: 6 .. 10 (nvn_vk_dlss.c) */
+                                    "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance"};      /* [storybook] 11 .. 15 (nvn_vk_fsr4.c) */
+    for (int i = 1; i < 16; i++) if (!_stricmp(v, k[i])) return i;
     return 0;
 }
 /* [storybook] -1 not asked yet; 1: started in RecompLauncher's Big Picture mode, until a Display mode is picked in the panel */

@@ -30,6 +30,7 @@ bool BuildRunner::start(const std::string& repo_dir, const std::vector<std::stri
 	failed.clear();
 	done.clear();
 	lines.clear();
+	runtimes.clear();
 	partial.clear();
 	compiled = to_compile = 0;
 	exit_code = 0;
@@ -116,6 +117,8 @@ void BuildRunner::line(const std::string& l)
 		}
 		return;
 	}
+	if (l.rfind("runtimes: ", 0) == 0)
+		runtimes.push_back(l);
 	lines.push_back(l);
 	if (lines.size() > 200)
 		lines.erase(lines.begin(), lines.begin() + 100);

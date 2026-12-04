@@ -51,11 +51,15 @@ mkdir -p build/run && cd build/run
 SB_ROMFS=../../targets/romfs ../storybook-game ../../targets/exefs/main.elf
 ```
 
+## Upscaling
+
+Experimental FSR 3.1 (Native AA and Quality to Ultra Performance), and experimental DLSS (Windows and Linux) and FSR 4 (Windows), whose vendor files the launcher downloads once you accept their licence (*Settings → Upscaling*: Get DLSS, Get FSR 4), or your own DLLs.
+
 ## RecompLauncher
 
 Storybook ships [`recomplauncher.json`](recomplauncher.json) in every release for [RecompLauncher](https://recomplauncher.com):
 pick your NSP/XCI file (with your `prod.keys`) or your extracted dump folder there and it builds the game with no window
-(`storybook-launcher --prepare`, with `sbbuild setup`'s arguments), shows the display, graphics and controller settings
+(`storybook-launcher --prepare`, with `sbbuild setup`'s arguments), shows the display, graphics, upscaling and controller settings
 on the game's page, and starts the game with `storybook-launcher --play`.
 
 Started by RecompLauncher (`RECOMPLAUNCHER=1`), the launcher does not look for updates, as RecompLauncher installs them,

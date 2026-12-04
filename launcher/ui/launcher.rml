@@ -195,9 +195,12 @@
 	<div class="tab-note">
 		<p data-if="tab == 0">The window, the display, vertical sync, and launcher sounds.</p>
 		<p data-if="tab == 1">Internal resolution scale, HDR tone mapping, and picture aspect.</p>
-		<p data-if="tab == 2">Button prompts, input devices, and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings.</p>
+		<p data-if="tab == 2">Upscalers: FSR 3 on any card, DLSS on NVIDIA RTX and FSR 4 on AMD with their vendors' files. All experimental.</p>
+		<p data-if="tab == 3">Button prompts, input devices, and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings.</p>
 		<p class="small">Press <em>F1</em> or <em>Start + Select</em> in-game to open PC Settings at any time.</p>
 		<p class="small" data-if="tab == 1 &amp;&amp; tex_note != ''">{{ tex_note }}</p>
+		<p class="small" data-if="tab == 2 &amp;&amp; vendor_why != ''">{{ vendor_why }}</p>
+		<p class="small" data-if="tab == 2 &amp;&amp; (get_dlss || get_fsr4)"><span data-if="get_dlss">Get DLSS accepts the NVIDIA RTX SDKs license (github.com/NVIDIA/DLSS) and downloads NVIDIA's files. </span><span data-if="get_fsr4">Get FSR 4 accepts the AMD FSR SDK license (github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) and downloads AMD's files. </span>They stay in this folder: never share it with them.</p>
 	</div>
 	<div class="settings-col">
 		<!-- mousedown, not click: RmlUi sends a click to the nearest focusable ancestor, and the tabs are focus: none -->
@@ -205,7 +208,8 @@
 			<img class="gl" key="q" data-attr-src="glyph_tab_l"/>
 			<div class="tab" data-class-on="tab == 0" data-event-mousedown="tab(0)">Display</div>
 			<div class="tab" data-class-on="tab == 1" data-event-mousedown="tab(1)">Graphics</div>
-			<div class="tab" data-class-on="tab == 2" data-event-mousedown="tab(2)">Controls</div>
+			<div class="tab" data-class-on="tab == 2" data-event-mousedown="tab(2)">Upscaling</div>
+			<div class="tab" data-class-on="tab == 3" data-event-mousedown="tab(3)">Controls</div>
 			<img class="gl" key="e" data-attr-src="glyph_tab_r"/>
 		</div>
 		<div class="settings-rows">
@@ -220,6 +224,13 @@
 				<div class="btn sec side" data-if="tex_switch != ''" data-event-click="switch_textures()"><div class="bbrush"></div><span>{{ tex_switch }}</span></div>
 				<div class="btn sec side" data-if="tex_action != ''" data-event-click="convert_textures()"><div class="bbrush"></div><span>{{ tex_action }}</span></div>
 				<div class="btn sec side" data-if="tex_remove" data-event-click="remove_textures()"><div class="bbrush"></div><span>Remove</span></div>
+			</span>
+		</div>
+		<div class="srow tex" data-if="tab == 2 &amp;&amp; vendor_row">
+			<div class="k"><div class="name">Upscaler files</div><div class="note">{{ vendor_note }}</div></div>
+			<span class="v">
+				<div class="btn sec side" data-if="get_dlss" data-event-click="get_dlss()"><div class="bbrush"></div><span>Get DLSS</span></div>
+				<div class="btn sec side" data-if="get_fsr4" data-event-click="get_fsr4()"><div class="bbrush"></div><span>Get FSR 4</span></div>
 			</span>
 		</div>
 		<div class="srow tex" data-if="tab == 0">

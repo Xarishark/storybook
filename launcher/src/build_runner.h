@@ -27,6 +27,7 @@ public:
 	std::vector<std::string> done;       // steps finished in this run
 	std::string failed;                  // the step that failed
 	std::vector<std::string> lines;      // the output, without the step lines
+	std::vector<std::string> runtimes;   // its "runtimes: " lines (setup --accept-licenses), kept whole: lines keeps only the last ones
 	int compiled = 0, to_compile = 0;    // the compile step's progress ([n/total] in build/logs/compile.log), or which archive `textures` is at
 	double started_at = 0;
 

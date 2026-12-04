@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <thread>
 #include <sys/stat.h>
 
 namespace {
@@ -83,6 +84,13 @@ struct SettingDef {
 	const char *dflt = nullptr;
 	const char *file = "/graphics.ini", *section = "";
 };
+#if defined(_WIN32)
+#define UPSCALER_NOTE "DLSS and FSR 4 need their files (below)"
+#elif defined(__linux__) && defined(__x86_64__)
+#define UPSCALER_NOTE "DLSS needs its file (below); FSR 4: Windows"
+#else
+#define UPSCALER_NOTE "DLSS and FSR 4: Windows and Linux PCs"
+#endif
 const std::vector<SettingDef>& setting_defs()
 {
 	static const std::vector<SettingDef> d = {
@@ -113,16 +121,20 @@ const std::vector<SettingDef>& setting_defs()
 			{{"16:9", "16:9"}, {"auto", "Auto"}}, 1},
 		{"hud_area", "HUD area", "Anchor corner HUD to screen edges or keep within 16:9",
 			{{"screen", "Screen"}, {"16:9", "16:9"}}, 1},
+		{"upscaler", "Upscaling", UPSCALER_NOTE,
+			{{"off", "Off"}, {"fsr3", "FSR 3 Native AA"}, {"fsr3_quality", "FSR 3 Quality"}, {"fsr3_balanced", "FSR 3 Balanced"}, {"fsr3_performance", "FSR 3 Performance"}, {"fsr3_ultra_performance", "FSR 3 Ultra Performance"},
+			 {"dlaa", "DLAA"}, {"dlss_quality", "DLSS Quality"}, {"dlss_balanced", "DLSS Balanced"}, {"dlss_performance", "DLSS Performance"}, {"dlss_ultra_performance", "DLSS Ultra Performance"},
+			 {"fsr4", "FSR 4 Native AA"}, {"fsr4_quality", "FSR 4 Quality"}, {"fsr4_balanced", "FSR 4 Balanced"}, {"fsr4_performance", "FSR 4 Performance"}, {"fsr4_ultra_performance", "FSR 4 Ultra Performance"}}, 2},
 		{"button_prompts", "Button prompts", "Auto follows what you use",
-			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 2, nullptr, "/controllers.ini", "general"},
+			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"layout", "Face buttons", "Which button confirms: the right one or the one marked A",
-			{{"auto", "Auto"}, {"positional", "Nintendo"}, {"labels", "Xbox / PlayStation"}}, 2, nullptr, "/controllers.ini", "general"},
+			{{"auto", "Auto"}, {"positional", "Nintendo"}, {"labels", "Xbox / PlayStation"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"input", "Input devices", "Pads, keyboard + mouse, or both together",
-			{{"both", "Both"}, {"keyboard", "Keyboard only"}, {"controller", "Controller only"}}, 2, nullptr, "/controllers.ini", "general"},
+			{{"both", "Both"}, {"keyboard", "Keyboard only"}, {"controller", "Controller only"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"mouse_camera", "Mouse right stick", "Steer Cheshire with the mouse in addition to keys",
-			{{"off", "Off"}, {"on", "On"}}, 2, nullptr, "/controllers.ini", "keyboard"},
+			{{"off", "Off"}, {"on", "On"}}, 3, nullptr, "/controllers.ini", "keyboard"},
 		{"mouse_invert_y", "Mouse invert Y", "Flip vertical mouse right-stick direction",
-			{{"off", "Off"}, {"on", "On"}}, 2, nullptr, "/controllers.ini", "keyboard"},
+			{{"off", "Off"}, {"on", "On"}}, 3, nullptr, "/controllers.ini", "keyboard"},
 	};
 	return d;
 }
@@ -211,6 +223,35 @@ const char* start_error(const std::string& repo)
 	return build_command(repo, "setup").empty() ? NO_BUILD_TOOL : "The build tool cannot be started.";
 }
 
+// The vendors' upscaler files: sbbuild runtimes downloads them, once the player pressed Get DLSS / Get FSR 4 under the
+// licence the Upscaling tab names, in the background; one download at a time. gen counts its changes for tick().
+struct VendorFetch {
+	std::mutex m;
+	bool busy = false;
+	int gen = 0;
+	std::string said;      // the last download's last line: what it did, or why not
+};
+VendorFetch& vendor_fetch()
+{
+	static VendorFetch* v = new VendorFetch;   // never freed: a download still running at exit finds it
+	return *v;
+}
+#if defined(_WIN32) || (defined(__linux__) && defined(__x86_64__))
+// the file the game looks for beside storybook-launcher(.exe), in its pinned version or the player's own (runtime/nvn_vk_dlss.c)
+bool has_dlss(const std::string& root)
+{
+#ifdef _WIN32
+	return file_exists(root + "/nvngx_dlss.dll");
+#else
+	std::error_code ec;
+	for (const auto& e : std::filesystem::directory_iterator(root, ec))
+		if (e.path().filename().string().rfind("libnvidia-ngx-dlss.so", 0) == 0)
+			return true;
+	return false;
+#endif
+}
+#endif
+
 void write_bmp_rgba(const char* path, const uint8_t* rgba, int w, int h, bool bgra)
 {
 	FILE* f = std::fopen(path, "wb");
@@ -279,7 +320,7 @@ bool App::init(int argc, char** argv)
 	update::check(paths);
 	if (const char* t = std::getenv("LAUNCHER_TAB"))
 	{
-		tab = std::atoi(t) % 3;
+		tab = std::atoi(t) % 4;
 		model.DirtyVariable("tab");
 	}
 	if (const char* s = std::getenv("LAUNCHER_SCREEN"))
@@ -476,6 +517,11 @@ void App::bind_model()
 	c.Bind("tex_switch", &tex_switch);
 	c.Bind("tex_remove", &tex_remove);
 	c.Bind("shortcut_note", &shortcut_note);
+	c.Bind("vendor_note", &vendor_note);
+	c.Bind("vendor_why", &vendor_why);
+	c.Bind("get_dlss", &get_dlss);
+	c.Bind("get_fsr4", &get_fsr4);
+	c.Bind("vendor_row", &vendor_row);
 	// footer hints in slate ink (#46586e)
 	c.BindFunc("glyph_ok", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=enter&c=46586e" : prompts == 2 ? "gen:glyph?n=cross&c=46586e" : "gen:glyph?n=a&c=46586e"); });
 	c.BindFunc("glyph_back", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=esc&c=46586e" : prompts == 2 ? "gen:glyph?n=circle&c=46586e" : "gen:glyph?n=b&c=46586e"); });
@@ -518,6 +564,8 @@ void App::bind_model()
 	c.BindEventCallback("convert_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { convert_textures(); });
 	c.BindEventCallback("switch_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { switch_textures(); });
 	c.BindEventCallback("remove_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { remove_textures(); });
+	c.BindEventCallback("get_dlss", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { get_runtimes("nvidia"); });
+	c.BindEventCallback("get_fsr4", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { get_runtimes("amd"); });
 	c.BindEventCallback("create_shortcut", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
 		std::string top = paths.repo + "/" LAUNCHER_NAME SB_EXE, said;
 		const char* desktop = SDL_GetUserFolder(SDL_FOLDER_DESKTOP);
@@ -1370,11 +1418,77 @@ void App::refresh_settings(int bumped)
 	tex_switch = !TEXTURES || !complete ? "" : on ? "Turn off" : "Turn on";
 	for (const char* v : {"tex_note", "tex_action", "tex_remove", "tex_switch"})
 		model.DirtyVariable(v);
+
+	// DLSS on Windows and Linux, FSR 4 on Windows (sbbuild runtimes has their files)
+	VendorFetch& vf = vendor_fetch();
+	int gen;    // taken before the files are looked at: a download ending after that is shown at the next tick
+	{
+		std::lock_guard<std::mutex> l(vf.m);
+		gen = vf.gen;
+	}
+#if defined(_WIN32) || (defined(__linux__) && defined(__x86_64__))
+	vendor_row = true;
+	const bool dlss = has_dlss(paths.repo);
+#else
+	const bool dlss = true;
+#endif
+#ifdef _WIN32
+	const bool fsr4 = file_exists(paths.repo + "/amd_fidelityfx_loader_vk.dll") && file_exists(paths.repo + "/amd_fidelityfx_upscaler_vk.dll");
+	const char* ready = !dlss && !fsr4 ? "Not downloaded" : !fsr4 ? "DLSS is ready, FSR 4 not downloaded" : !dlss ? "FSR 4 is ready, DLSS not downloaded" : "DLSS and FSR 4 are ready";
+#else
+	const bool fsr4 = true;
+	const char* ready = dlss ? "DLSS is ready" : "Not downloaded";
+#endif
+	std::lock_guard<std::mutex> l(vf.m);
+	vendor_seen = gen;
+	get_dlss = !vf.busy && !dlss;
+	get_fsr4 = !vf.busy && !fsr4;
+	const bool failed = !vf.busy && !vf.said.empty() && (!dlss || !fsr4);
+	vendor_why = failed ? vf.said : "";        // the whole reason, in the tab note that wraps; the row's note is one line
+	vendor_note = vf.busy ? "Downloading…" : failed ? "Not downloaded: the reason is on the left" : ready;
+	for (const char* v : {"vendor_note", "vendor_why", "get_dlss", "get_fsr4", "vendor_row"})
+		model.DirtyVariable(v);
+}
+
+// Get DLSS / Get FSR 4: the player accepted that vendor's licence (the Upscaling tab names it beside the button)
+void App::get_runtimes(const char* vendor)
+{
+	std::vector<std::string> argv = build_command(paths.repo, "runtimes");
+	VendorFetch& vf = vendor_fetch();
+	{
+		std::lock_guard<std::mutex> l(vf.m);
+		if (vf.busy)
+			return;
+		vf.gen++;
+		vf.said = argv.empty() ? NO_BUILD_TOOL : "";
+		vf.busy = !argv.empty();
+	}
+	if (argv.empty())
+	{
+		refresh_settings();    // (after the lock: it takes it too)
+		return;
+	}
+	argv.insert(argv.end(), {"--accept-licenses", vendor});
+	std::thread([argv, repo = paths.repo] {
+		int code = -1;
+		std::string out = run_capture(argv, repo, &code);
+		out.erase(out.find_last_not_of("\r\n") + 1);
+		std::string last = out.substr(out.find_last_of('\n') + 1);    // npos + 1 = 0: the whole of a one-line answer
+		if (last.rfind("runtimes: ", 0) == 0)
+			last = last.substr(10);
+		VendorFetch& f = vendor_fetch();
+		std::lock_guard<std::mutex> l(f.m);
+		f.busy = false;
+		f.said = code ? (last.empty() ? "The download did not start" : last) : "";
+		f.gen++;
+	}).detach();
+	refresh_settings();
+	sound(0);
 }
 
 void App::set_tab(int t)
 {
-	tab = (t + 3) % 3;
+	tab = (t + 4) % 4;
 	model.DirtyVariable("tab");
 	refresh_settings();
 	want_focus = true;
@@ -1586,6 +1700,16 @@ void App::start_build()
 
 void App::tick()
 {
+	if (screen == "settings")
+	{
+		int gen;
+		{
+			std::lock_guard<std::mutex> l(vendor_fetch().m);
+			gen = vendor_fetch().gen;
+		}
+		if (gen != vendor_seen)
+			refresh_settings();
+	}
 	if (leaving && system->GetElapsedTime() - leave_at >= 0.20)
 		go_now(next_screen);
 	{
@@ -1865,6 +1989,9 @@ int prepare_main(int argc, char** argv)
 		output();                                // sbbuild's reason, after its FAILED line
 		return runner.exit_code ? runner.exit_code : 1;
 	}
+	for (const std::string& l : runner.runtimes)     // the licence ticks' downloads: a failed one is only a warning, so say it here
+		std::printf("%s\n", l.c_str());
+	std::fflush(stdout);
 	std::ofstream(paths.build + "/" BUILT_VERSION, std::ios::binary) << SB_VERSION;
 #ifndef __APPLE__                                // Apple's GPUs read the game's ASTC textures as they are
 	std::error_code ec;
