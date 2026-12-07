@@ -22,6 +22,8 @@ const char *nnpad_prompts_setting(void);
 int  nnpad_prompts_set(const char *val);
 const char *nnpad_layout_setting(void);
 int  nnpad_layout_set(const char *val);
+const char *nnpad_deadzone_setting(void);      /* [general] deadzone, "0.10" */
+int  nnpad_deadzone_set(const char *val);      /* 0.00 .. 0.90, applies at once */
 int  nnpad_init(void);                           /* SDL up (no video, no window); 0 = failed. Also loads controllers.ini. */
 void nnpad_poll(int force);                      /* hot-plug, config reload; cheap when called often (at most once per 4 ms) */
 int  nnpad_present(int player);                  /* a device is assigned to this player slot */

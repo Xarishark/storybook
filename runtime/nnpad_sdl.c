@@ -448,7 +448,7 @@ static DevCfg *cfg_find(Cfg *c, const char *guid, int create) {
 }
 static void cfg_set(Cfg *c, DevCfg *d, int in_dev, const char *key, char *val) {
     if (!_stricmp(key, "layout")) d->layout = !_stricmp(val, "labels") || !_stricmp(val, "label") ? 1 : !_stricmp(val, "auto") ? 2 : 0;
-    else if (!_stricmp(key, "deadzone")) d->dz = (float)atof(val);
+    else if (!_stricmp(key, "deadzone")) { char *e = NULL; float v = strtof(val, &e); if (e != val && isfinite(v)) d->dz = v < 0.0f ? 0.0f : v > 0.90f ? 0.90f : v; }      /* a hand-written -1 or 5 no longer takes the stick away */
     else if (!_stricmp(key, "outer_zone")) d->outer = (float)atof(val);
     else if (!_stricmp(key, "trigger_threshold")) d->trig = (float)atof(val);
     else if (!_stricmp(key, "rumble")) d->rumble = parse_bool(val);
@@ -1202,6 +1202,28 @@ int nnpad_layout_set(const char *val) {
     unlock();
     return ok;
 }
+/* [storybook] deadzone ([general] stick dead zone), the same way; a [device] deadzone still wins for its pad */
+const char *nnpad_deadzone_setting(void) {
+    static char buf[16];
+    lock();
+    if (!g_cfg.path[0]) cfg_load(1);
+    float dz = g_cfg.def.dz;
+    if (fabsf(dz * 100.0f - roundf(dz * 100.0f)) < 1e-3f) snprintf(buf, sizeof buf, "%.2f", dz);
+    else snprintf(buf, sizeof buf, "%.4g", (double)dz);
+    unlock();
+    return buf;
+}
+int nnpad_deadzone_set(const char *val) {
+    if (!val || !val[0]) return 0;
+    char *e = NULL;
+    float dz = strtof(val, &e);
+    if (e == val || *e || !isfinite(dz) || dz < 0.0f || dz > 0.90f) return 0;
+    lock();
+    int ok = cfg_key_set("deadzone", val);
+    if (ok) g_cfg.def.dz = dz;
+    unlock();
+    return ok;
+}
 const char *nnpad_mouse_cam_setting(void) {
     lock(); if (!g_cfg.path[0]) cfg_load(1); const char *s = g_cfg.mouse_cam ? "on" : "off"; unlock();
     return s;
@@ -1712,6 +1734,17 @@ int nnpad_selftest(const NnHidHooks *h) {
         check(st[0] == 0, "stick inside the dead zone (0.076 of travel) reads 0");
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 16384); settle(); h->state(0, &btn, st, &attr);
         check(st[0] > 12000 && st[0] < 20000, "half deflection rescaled past the dead zone: 0.5 -> ~0.45..0.6 of range");
+        {   /* deadzone: the panel's setter checks the range, writes [general] and applies live */
+            int dz_ok = !strcmp(nnpad_deadzone_setting(), "0.10") && !nnpad_deadzone_set("-0.05") && !nnpad_deadzone_set("0.95") && !nnpad_deadzone_set("abc");
+            SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 6553); settle(); h->state(0, &btn, st, &attr);      /* ~0.20 > 0.10 */
+            dz_ok = dz_ok && st[0] > 0;
+            dz_ok = dz_ok && nnpad_deadzone_set("0.25") && !strcmp(nnpad_deadzone_setting(), "0.25");
+            settle(); h->state(0, &btn, st, &attr);
+            dz_ok = dz_ok && st[0] == 0;                                                                                 /* 0.20 < 0.25 */
+            { size_t n = 0; char *t = read_file(g_cfg.path, &n); dz_ok = dz_ok && t && strstr(t, "deadzone = 0.25\r\n"); free(t); }
+            dz_ok = dz_ok && nnpad_deadzone_set("0.10") && !strcmp(nnpad_deadzone_setting(), "0.10");
+            check(dz_ok, "deadzone setting checks the range, writes [general] deadzone and takes effect live");
+        }
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 0);
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 10000 * 2 - 32768); settle(); h->state(0, &btn, st, &attr);
         check((btn >> 8 & 1) == 0, "left trigger at 0.305 (below the 0.33 threshold): no ZL");

@@ -61,10 +61,10 @@ int display_window_apply(void);
 void display_quit(void);                                   /* the window's close, asked from here */
 void display_mouse_want(int on);
 
-/* A_PROMPTS..A_LAYOUT, A_MCAM..A_PAD_RESET: keys of controllers.ini. A_PAGE_*: subpages for Keyboard & Mouse and Controller remapping. A_QUIT: ends the game. */
+/* A_PROMPTS..A_DEADZONE, A_MCAM..A_PAD_RESET: keys of controllers.ini. A_PAGE_*: subpages for Keyboard & Mouse and Controller remapping. A_QUIT: ends the game. */
 enum {
     A_LIVE, A_CUT, A_VSYNC, A_WINDOW, A_SIZE, A_SCALE, A_RESTART,
-    A_PROMPTS, A_LAYOUT, A_PAGE_KB, A_PAGE_PAD, A_QUIT,
+    A_PROMPTS, A_LAYOUT, A_DEADZONE, A_PAGE_KB, A_PAGE_PAD, A_QUIT,
     A_MCAM, A_MSENS, A_MINV, A_KB_BIND, A_KB_RESET,
     A_PAD_BIND, A_PAD_RESET
 };
@@ -119,6 +119,9 @@ static const Row k_rows[] = {
      {"auto", "playstation", "xbox", "switch", "keyboard"}, {"Auto", "PlayStation", "Xbox", "Switch", "Keyboard"}, 0, 0},
     {"layout", "Face buttons", "Which button is A, and so confirms. Nintendo: the right one. Xbox / PlayStation: the one marked A, or Cross. Menus, gameplay and prompts follow.", NULL, "auto", A_LAYOUT, 0,
      {"auto", "positional", "labels"}, {"Auto", "Nintendo", "Xbox / PlayStation"}, 0, 0},
+    {"deadzone", "Stick dead zone", "How far a stick moves before the game sees it, both sticks. Raise it if Cereza or Cheshire moves on its own.", NULL, "0.10", A_DEADZONE, 0,
+     {"0.00", "0.05", "0.10", "0.15", "0.20", "0.25", "0.30", "0.35", "0.40", "0.45", "0.50"},
+     {"0 %", "5 %", "10 %", "15 %", "20 %", "25 %", "30 %", "35 %", "40 %", "45 %", "50 %"}, 0, 0},
     {"kb_controls", "Keyboard & Mouse", "Rebind every key, mouse button and stick direction for Cereza and Cheshire. Saved to config/controllers.ini.", NULL, "open", A_PAGE_KB, 0,
      {"open"}, {"Configure"}, 0, 0},
     {"pad_controls", "Controller Buttons", "Remap any Switch controller button to another button or unbind it. Saved to config/controllers.ini.", NULL, "open", A_PAGE_PAD, 0,
@@ -277,7 +280,7 @@ static void menu_init(void) {                              /* the first opening:
         if (r->apply == A_KB_BIND || r->apply == A_PAD_BIND || r->apply == A_KB_RESET || r->apply == A_PAD_RESET || r->apply == A_PAGE_KB || r->apply == A_PAGE_PAD || r->apply == A_QUIT) {
             g_shown[i] = 1; g_cur[i] = 0; g_start[i] = 0; g_lock_why[i] = 0; continue;
         }
-        int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_LAYOUT ||
+        int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_LAYOUT || r->apply == A_DEADZONE ||
                    r->apply == A_MCAM || r->apply == A_MSENS || r->apply == A_MINV || gfx_ini_get(r->key, v, sizeof v);
         if (r->apply == A_WINDOW) { static const char *const w[3] = {"windowed", "borderless", "fullscreen"}; snprintf(v, sizeof v, "%s", w[o->window_mode]); have = 1; }      /* [storybook] what runs: Big Picture's borderless included (gfx_options.c) */
         else if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* SB_WINDOW included */
@@ -285,6 +288,7 @@ static void menu_init(void) {                              /* the first opening:
         else if (r->apply == A_CUT) snprintf(v, sizeof v, "%d", o->cutscene_fps == 60 ? 60 : 30);
         else if (r->apply == A_PROMPTS) snprintf(v, sizeof v, "%s", nnpad_prompts_setting());
         else if (r->apply == A_LAYOUT) snprintf(v, sizeof v, "%s", nnpad_layout_setting());
+        else if (r->apply == A_DEADZONE) snprintf(v, sizeof v, "%s", nnpad_deadzone_setting());
         else if (r->apply == A_MCAM) snprintf(v, sizeof v, "%s", nnpad_mouse_cam_setting());
         else if (r->apply == A_MINV) snprintf(v, sizeof v, "%s", nnpad_mouse_inv_setting());
         else if (r->apply == A_MSENS) nnpad_mouse_sens_setting(v, sizeof v);
@@ -1317,6 +1321,7 @@ static void set_value(int i, int k) {                    /* value k of row i: wr
     if (r->apply == A_SIZE) { char w[16], h[16]; sscanf(r->val[k], "%15[0-9]x%15[0-9]", w, h); ok = gfx_option_set("width", w) && gfx_option_set("height", h); }
     else if (r->apply == A_PROMPTS) { ok = nnpad_prompts_set(r->val[k]); g_fam = nnpad_button_prompts(); g_letter = nnpad_prompts_by_letter(); }      /* the hints and the bind names follow */
     else if (r->apply == A_LAYOUT) { ok = nnpad_layout_set(r->val[k]); g_letter = nnpad_prompts_by_letter(); }
+    else if (r->apply == A_DEADZONE) ok = nnpad_deadzone_set(r->val[k]);
     else if (r->apply == A_MCAM) ok = nnpad_mouse_cam_set(r->val[k]);
     else if (r->apply == A_MSENS) ok = nnpad_mouse_sens_set(r->val[k]);
     else if (r->apply == A_MINV) ok = nnpad_mouse_inv_set(r->val[k]);

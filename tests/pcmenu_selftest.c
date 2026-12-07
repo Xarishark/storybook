@@ -26,6 +26,9 @@ int nnpad_prompts_set(const char *val) { g_prompts = val; return 1; }
 static const char *g_layout = "auto";
 const char *nnpad_layout_setting(void) { return g_layout; }
 int nnpad_layout_set(const char *val) { g_layout = val; return 1; }
+static const char *g_deadzone = "0.10";
+const char *nnpad_deadzone_setting(void) { return g_deadzone; }
+int nnpad_deadzone_set(const char *val) { g_deadzone = val; return 1; }
 int nnpad_button_prompts(void) { return 3; }
 int nnpad_prompts_by_letter(void) { return 1; }
 static uint32_t g_pad;
@@ -234,6 +237,20 @@ int main(int argc, char **argv) {
     {
         int kb_page = row_of("kb_controls"), pad_page = row_of("pad_controls");
         sec_go(2);
+        {   /* the dead zone row in Controls: its names and help in the fonts, applied at once, a hand-written value between two */
+            int dz = row_of("deadzone");
+            assert(dz >= 0 && row_sec(dz) == 2 && row_on(dz) && row_count(dz) == 11 && k_rows[dz].apply == A_DEADZONE);
+            for (int k = 0; k < row_count(dz); k++) for (const char *c = k_rows[dz].name[k]; *c; c++) assert(*c == ' ' || stbtt_FindGlyphIndex(&g_f_uib, *c));
+            for (const char *c = k_rows[dz].help; *c; c++) assert(*c == ' ' || stbtt_FindGlyphIndex(&g_f_ui, *c));
+            assert(g_cur[dz] == 2 && !row_restart(dz));
+            change(dz, 1, 0); change(dz, 1, 0);                    /* 0.10 -> 0.15 -> 0.20 */
+            assert(!strcmp(k_rows[dz].val[g_cur[dz]], "0.20") && !strcmp(g_deadzone, "0.20") && !row_restart(dz));
+            snprintf(g_raw[dz], sizeof g_raw[dz], "0.12");
+            assert(!strcmp(k_rows[dz].val[nearest(dz, -1, 0)], "0.10") && !strcmp(k_rows[dz].val[nearest(dz, 1, 0)], "0.15"));
+            g_raw[dz][0] = 0;
+            g_sel = dz; ensure_visible(); g_ver++;
+            panel(dir, "pcmenu_controls_1280x720", 1280, 720);
+        }
         assert(kb_page >= 0 && pad_page >= 0 && row_on(kb_page) && row_on(pad_page));
         assert(activate(kb_page, 1) && g_page == 1);
         int kb_l = row_of("kb_l"), kb_zl = row_of("kb_zl"), kb_rst = row_of("kb_reset"), mcam = row_of("mouse_camera");
