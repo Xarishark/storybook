@@ -36,8 +36,9 @@ static int g_scan_vk;
 static int row_of(const char *key) { for (int i = 0; i < NROW; i++) if (!strcmp(k_rows[i].key, key)) return i; return -1; }
 uint32_t nnhid_menu_pad(void) { return g_pad; }
 int nnhid_menu_scan_vk(void) { return g_scan_vk; }
-int display_mouse_pixels(int *x, int *y) { *x = *y = -1; return 0; }
-SHORT GetAsyncKeyState(int vk) { (void)vk; return 0; }
+static int g_mxy[2] = {-1, -1}, g_lmb;                /* the pointer and the left button, for the scrollbar check */
+int display_mouse_pixels(int *x, int *y) { *x = g_mxy[0]; *y = g_mxy[1]; return 0; }
+SHORT GetAsyncKeyState(int vk) { return vk == VK_LBUTTON && g_lmb ? (SHORT)0x8000 : 0; }
 
 /* In-memory stubs for nnpad remapping APIs so pcmenu_selftest runs standalone without SDL */
 static int g_kb_stub[KB_N] = {
@@ -305,6 +306,18 @@ int main(int argc, char **argv) {
             assert(g_sel == list[total - 1] && g_scroll > 0);
             g_wheel = 100; Sleep(200);
             assert(g_sel == list[0] && g_scroll == 0);
+        }
+        {   /* the scrollbar: a zone right of the rows; a press at its foot, then a drag to its head, choose those rows */
+            int list[NROW], total = page_list(list);
+            g_ver++; panel(dir, "pcmenu_kb_sb_1280x720", 1280, 720);
+            assert(g_sb_r[2] > 0 && g_sb_r[3] > 0 && g_sb_r[0] + g_sb_r[2] <= 1280);
+            for (int i = 0; i < NROW; i++) if (g_row_y[i] >= 0) assert(g_val_x1[i] < g_sb_r[0] && g_row_x1[i] < g_sb_r[0]);
+            assert(g_close_r[1] >= g_sb_r[1] + g_sb_r[3]);
+            g_mxy[0] = g_sb_r[0] + g_sb_r[2] / 2; g_mxy[1] = g_sb_r[1] + g_sb_r[3] - 1; g_lmb = 1; Sleep(200);
+            assert(g_sel == list[total - 1] && g_scroll > 0);
+            g_mxy[1] = g_sb_r[1]; Sleep(200);
+            assert(g_sel == list[0] && g_scroll == 0);
+            g_lmb = 0; g_mxy[0] = g_mxy[1] = -1; Sleep(100);
         }
         assert(activate(kb_rst, 1) && g_reset_ask == 1 && !strcmp(val_name(kb_rst), "Press again to reset"));
         assert(activate(kb_rst, 1) && !g_reset_ask && !strcmp(val_name(kb_l), "Q") && !strcmp(g_mcam, "off"));

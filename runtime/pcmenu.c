@@ -345,7 +345,7 @@ static void layer_blend(int x, int y, float b, float g, float r, float a) {
     if (x < l->x0) l->x0 = x; if (y < l->y0) l->y0 = y; if (x + 1 > l->x1) l->x1 = x + 1; if (y + 1 > l->y1) l->y1 = y + 1;
 }
 static unsigned g_drawn_ver = ~0u, g_gen;
-static int g_row_y[NROW], g_row_h, g_row_x0[NROW], g_row_x1[NROW], g_val_x0[NROW], g_val_x1[NROW], g_close_r[4];
+static int g_row_y[NROW], g_row_h, g_row_x0[NROW], g_row_x1[NROW], g_val_x0[NROW], g_val_x1[NROW], g_close_r[4], g_sb_r[4];   /* sb_r: the scrollbar's click zone (w 0: none) */
 /* Palette in BGRA byte order {b, g, r} */
 typedef struct { uint8_t b, g, r; } Rgb;
 static const Rgb C_PAPER    = {227, 235, 238}, C_CREAM    = {239, 245, 247}, C_INK      = {110, 88, 70},
@@ -1050,8 +1050,10 @@ static void draw_panel_words(int W, int H, float s) {
         y += (int)rowh;
     }
     /* Subtle vertical scrollbar on scrollable pages */
+    memset(g_sb_r, 0, sizeof g_sb_r);
     if (total > vis) {
         int sx = (int)(W - 18 * s), sy0 = (int)top, sh = (int)(vis * rowh), sw = (int)(4 * s) > 2 ? (int)(4 * s) : 2;
+        g_sb_r[0] = (int)(left + width + 6 * s); g_sb_r[1] = sy0; g_sb_r[2] = W - g_sb_r[0]; g_sb_r[3] = sh;      /* clicks: the margin right of the rows, wider than the bar */
         int th = sh * vis / total; if (th < (int)(20 * s)) th = (int)(20 * s);
         int ty0 = sy0 + (sh - th) * g_scroll / (total - vis);
         rect(sx, sy0, sw, sh, C_INK, 0.14f);
@@ -1563,6 +1565,10 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
                 }
             for (int t = 0; t < 3 && click && g_page == 0; t++)
                 if (py >= g_tab_y[0] && py < g_tab_y[1] && px >= g_tab_x[t][0] && px < g_tab_x[t][1]) { sec_go(t); g_ver++; break; }
+            if (md && g_sb_r[2] > 0 && px >= g_sb_r[0] && px < g_sb_r[0] + g_sb_r[2] && py >= g_sb_r[1] && py < g_sb_r[1] + g_sb_r[3]) {
+                int list[NROW], total = page_list(list), want = (py - g_sb_r[1]) * total / g_sb_r[3];      /* a click or drag on the scrollbar chooses the row at that height */
+                if (total > 0) { g_sel = list[want < total ? want : total - 1]; ensure_visible(); }
+            }
             if (click && px >= g_close_r[0] && px < g_close_r[0] + g_close_r[2] && py >= g_close_r[1] && py < g_close_r[1] + g_close_r[3]) back = 1, prev_back = 0;
         }
         mx0 = mx; my0 = my;
