@@ -3799,11 +3799,13 @@ static int gpucount_on(void) {
     if (g_gpucount < 0) {
         const char *e = getenv("SB_VK_GPUCOUNT");
         /* [Witch Time issue 55] Intel Windows igvk64.dll below 101.5000 (e.g. UHD 620 101.2127) hangs the GPU in
-         * vkCmdDrawIndexedIndirectCount when battle frames batch many GPU-counted indirect draws. */
-        int want = e && e[0] ? atoi(e) : (D.intel_old ? 0 : GPUCOUNT_DEFAULT);
+         * vkCmdDrawIndexedIndirectCount when battle frames batch many GPU-counted indirect draws.
+         * [Witch Time issue 332] Current drivers on integrated GPUs (UHD 11th gen 8086:9a78, 101.7092) lost the device about 2 s
+         * into the scene after the first fight; of the old-driver switches only GPUCOUNT=0 stopped it. */
+        int want = e && e[0] ? atoi(e) : (D.intel_old || D.intel_igpu ? 0 : GPUCOUNT_DEFAULT);
         g_gpucount = want == 1 && vkCmdDrawIndexedIndirectCount_ && vkCmdDrawIndirectCount_ && D.f2.features.drawIndirectFirstInstance;
         if (want && !g_gpucount && D.f2.features.drawIndirectFirstInstance && gce_init()) g_gpucount = 2;      /* no drawIndirectCount (MoltenVK), or SB_VK_GPUCOUNT=2 */
-        printf("nvn_vk: indirect draws whose count or records compute wrote: %s\n", g_gpucount == 2 ? "records read by the GPU (vkCmdDraw(Indexed)Indirect), a count applied by a compute pass before the command buffer (no drawIndirectCount, or SB_VK_GPUCOUNT=2)" : g_gpucount ? "read by the GPU (vkCmdDraw(Indexed)Indirect(Count))" : !want ? (e && e[0] ? "read on the CPU (SB_VK_GPUCOUNT=0)" : "read on the CPU (Intel Windows driver below 101.5000, Witch Time issue 55; SB_VK_GPUCOUNT=1 enables it)") : "read on the CPU (the device lacks drawIndirectCount and what its stand-in needs: drawIndirectFirstInstance, VK_KHR_push_descriptor)");
+        printf("nvn_vk: indirect draws whose count or records compute wrote: %s\n", g_gpucount == 2 ? "records read by the GPU (vkCmdDraw(Indexed)Indirect), a count applied by a compute pass before the command buffer (no drawIndirectCount, or SB_VK_GPUCOUNT=2)" : g_gpucount ? "read by the GPU (vkCmdDraw(Indexed)Indirect(Count))" : !want ? (e && e[0] ? "read on the CPU (SB_VK_GPUCOUNT=0)" : D.intel_old ? "read on the CPU (Intel Windows driver below 101.5000, Witch Time issue 55; SB_VK_GPUCOUNT=1 enables it)" : "read on the CPU (Intel integrated Windows driver, Witch Time issue 332; SB_VK_GPUCOUNT=1 enables it)") : "read on the CPU (the device lacks drawIndirectCount and what its stand-in needs: drawIndirectFirstInstance, VK_KHR_push_descriptor)");
     }
     return g_gpucount;
 }
