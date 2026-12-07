@@ -1613,7 +1613,8 @@ void App::get_runtimes(const char* vendor)
 		VendorFetch& f = vendor_fetch();
 		std::lock_guard<std::mutex> l(f.m);
 		f.busy = false;
-		f.said = code ? (last.empty() ? "The download did not start" : last) : "";
+		// (exit 0 with "left as it is": the player's own copy of another set stays, and the row says why nothing came)
+		f.said = code ? (last.empty() ? "The download did not start" : last) : last.find("left as it is") != std::string::npos ? last : "";
 		f.gen++;
 	}).detach();
 	refresh_settings();
