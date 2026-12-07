@@ -288,7 +288,7 @@ static int fsr_setup(void) {                       /* render thread, once: sampl
         VKC(vkCreateSampler(V.device, &si, NULL, &F.smp[i]));
     }
     F.ubo_al = (uint32_t)V.props.limits.minUniformBufferOffsetAlignment; if (F.ubo_al < 256) F.ubo_al = 256;
-    F.ubo = vbuf_new(64u << 10, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, &F.ubo_mem);      /* far more than the 8 submissions that may be in flight */
+    F.ubo = vbuf_new(64u << 10, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, &F.ubo_mem);      /* far more than the NSLOT (16) submissions that may be in flight */
     for (int p = 0; p < P_N; p++) {
         VkDescriptorSetLayoutBinding lb[18];
         int n = 0;
