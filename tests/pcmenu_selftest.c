@@ -246,6 +246,15 @@ int main(int argc, char **argv) {
         assert(gfx_ini_get("frame_time_overlay", buf, sizeof buf) && !strcmp(buf, "on"));
         change(po, -1, 0); assert(gfx_options()->overlay == 0);
     }
+    {   /* audio_output (next start) and volume (live, 0 .. 200 %) in Display */
+        int ao = row_of("audio_output"), vo = row_of("volume");
+        assert(!gfx_options()->surround && gfx_options()->volume == 1.0f);
+        assert(ao >= 0 && row_sec(ao) == 0 && row_count(ao) == 2 && k_rows[ao].apply == A_RESTART);
+        assert(vo >= 0 && row_sec(vo) == 0 && row_count(vo) == 9 && k_rows[vo].apply == A_LIVE && g_cur[vo] == 4);
+        change(vo, 1, 0); assert(gfx_options()->volume == 1.25f && !row_restart(vo));
+        assert(gfx_option_set("volume", "999") && gfx_options()->volume == 2.0f && gfx_option_set("volume", "-5") && gfx_options()->volume == 0.0f);
+        change(vo, -1, 0); assert(gfx_options()->volume == 1.0f);
+    }
     /* Quit to desktop (issues 212, 277): the first press asks, a move away forgets it, the second press quits; left / right do nothing */
     int quit = row_of("quit");
     assert(quit >= 0 && row_on(quit) && !strcmp(val_name(quit), "Quit"));

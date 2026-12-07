@@ -106,6 +106,9 @@ const std::vector<SettingDef>& setting_defs()
 		{"cutscene_fps", "Cutscene frame rate", "30 or 60 fps at 60 fps; matches target above 60",
 			{{"30", "30 fps"}, {"60", "60 fps"}}, 0},
 		{"frame_time_overlay", "Performance overlay", "Frame rate and frame time at the top right of the picture", {{"off", "Off"}, {"on", "On"}}, 0},
+		{"audio_output", "Audio output", "Surround sends the game's 5.1 mix to your speakers; next start", {{"stereo", "Stereo"}, {"surround", "Surround (5.1)"}}, 0, "stereo"},
+		{"volume", "Volume", "100 % is the game's own level; above it loud passages can distort",
+			{{"0", "Muted"}, {"25", "25 %"}, {"50", "50 %"}, {"75", "75 %"}, {"100", "100 %"}, {"125", "125 %"}, {"150", "150 %"}, {"175", "175 %"}, {"200", "200 %"}}, 0, "100"},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
 		{"sounds", "Launcher sounds", "Soft ticks as you move through these pages", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
 		{"resolution_scale", "Internal resolution", "What the game renders at, times its own size",
