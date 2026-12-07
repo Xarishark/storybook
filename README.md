@@ -64,7 +64,7 @@ on the game's page, and starts the game with `storybook-launcher --play`.
 
 Started by RecompLauncher (`RECOMPLAUNCHER=1`), the launcher does not look for updates, as RecompLauncher installs them,
 and your settings, saves, logs (the last five runs) and shader caches are kept in the game folder's `recompdata/`
-(`--data <folder>` or `SB_DATA` does the same anywhere, and copies in the settings and saves you had the first time),
+(`--data <folder>` or `SB_DATA` does the same anywhere; nothing is copied in from `config/` or `build/userdata`),
 while the built game stays in `build/` and `targets/`. Big Picture mode starts the game borderless when `graphics.ini`
 says windowed, and with Button prompts on Auto the prompts follow the controller RecompLauncher names until the game
 sees one. On Linux a release comes as a `.tar.gz` and as an `.AppImage` of the same folder, which RecompLauncher unpacks
