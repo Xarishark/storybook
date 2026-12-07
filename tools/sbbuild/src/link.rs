@@ -693,6 +693,8 @@ fn link_game(
     };
     if t == Target::Linux {
         a.extend(strs(&["-Xlinker", "-soname=game.so"]));
+        // a guest bl binds to the lifted function directly instead of through the PLT (nothing interposes f_ / u_)
+        a.extend(strs(&["-Xlinker", "-Bsymbolic-functions"]));
     }
     a.push(s(shim));
     a.extend(jobs.iter().map(|j| s(&j.1)));
