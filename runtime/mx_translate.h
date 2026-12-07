@@ -85,6 +85,9 @@ typedef struct {
      * evaluation stage with a shuffle, and its draws were left out). The stage is then a warp of one lane, lane 0: a
      * shuffle gives the lane's own value, a vote its own predicate. 0 = the text exactly as before. */
     int lone_lane;
+    /* [issue 251] compute: the GPU lacks subgroup basic + arithmetic operations in compute stages, so the write mask is flushed
+     * by each lane (atomicOr), not once per subgroup (subgroupOr). 0 = the subgroup flush. */
+    int no_wave;
 } MxIn;
 
 typedef struct {
