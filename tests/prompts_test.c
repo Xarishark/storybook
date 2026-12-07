@@ -133,6 +133,17 @@ int main(void) {
     check(cell_sum(hbuf, 512, k_hud_qte_y.x, k_hud_qte_y.y, 40, 40, 3) > 0, "hud_icon KBM draws E keycap QTE");
 
     free(orig); free(buf); free(buf2); free(horig); free(hbuf);
+    {   /* the numpad's operators and the punctuation keys get their own keycap names, each drawn by prompt_art.h */
+        static const struct { int vk; const char *s; } k[] = {{0x6A, "N*"}, {0x6B, "N+"}, {0x6D, "N-"}, {0x6E, "N."}, {0x6F, "N/"},
+            {0xBB, "+"}, {0xBC, ","}, {0xBD, "-"}, {0xBE, "."}, {0xBF, "/"}, {0x14, "CAP"}};
+        int ok = 1;
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+            char b[12] = "";
+            ok = ok && vk_describe(k[i].vk, b, sizeof b) == 0 && !strcmp(b, k[i].s);
+            for (const char *c = b; *c; c++) ok = ok && letter(*c)[0];
+        }
+        check(ok, "numpad operator and punctuation keys: N* N+ N- N. N/ + , - . / CAP, every character with strokes");
+    }
     printf("prompts_test: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

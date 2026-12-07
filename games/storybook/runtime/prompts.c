@@ -326,8 +326,19 @@ static int vk_describe(int vk, char *out, size_t cap) {
     case 0x10: case 0xA0: case 0xA1: snprintf(out, cap, "SHF"); return 0;
     case 0x11: case 0xA2: case 0xA3: snprintf(out, cap, "CTL"); return 0;
     case 0x12: case 0xA4: case 0xA5: snprintf(out, cap, "ALT"); return 0;
+    case 0x14: snprintf(out, cap, "CAP"); return 0;
     case 0x1B: snprintf(out, cap, "ESC"); return 0;
     case 0x20: snprintf(out, cap, "SPC"); return 0;
+    case 0x6A: snprintf(out, cap, "N*"); return 0;         /* the numpad's operators and the punctuation keys controllers.ini can name */
+    case 0x6B: snprintf(out, cap, "N+"); return 0;
+    case 0x6D: snprintf(out, cap, "N-"); return 0;
+    case 0x6E: snprintf(out, cap, "N."); return 0;
+    case 0x6F: snprintf(out, cap, "N/"); return 0;
+    case 0xBB: snprintf(out, cap, "+"); return 0;
+    case 0xBC: snprintf(out, cap, ","); return 0;
+    case 0xBD: snprintf(out, cap, "-"); return 0;
+    case 0xBE: snprintf(out, cap, "."); return 0;
+    case 0xBF: snprintf(out, cap, "/"); return 0;
     case 0x25: return -10; /* VK_LEFT */
     case 0x26: return -11; /* VK_UP */
     case 0x27: return -12; /* VK_RIGHT */
