@@ -96,9 +96,9 @@ static const Row k_rows[] = {
      {"stereo", "surround"}, {"Stereo", "Surround (5.1)"}, 0, 0},
     {"volume", "Volume", "The game's loudness. 100 % is the game's own level; above it the loudest passages can distort.", NULL, "100", A_LIVE, 0,
      {"0", "25", "50", "75", "100", "125", "150", "175", "200"}, {"Muted", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "175 %", "200 %"}, 0, 0},
-    {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
+    {"resolution_scale", "Internal resolution", "The height the game renders at: 900p (1600 \xC3\x97 900) is its own, 2160p is 4K. Applies when this panel closes. The first time away from 900p the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
-     {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
+     {"360p", "450p", "540p", "675p", "720p", "900p", "1080p", "1440p", "1800p", "2160p", "2700p"}, 0, 0},
     {"upscaler", "Upscaling", "Experimental. Native AA smooths edges over frames; Quality to Ultra Performance upscale a smaller scene. DLSS (Windows, Linux), FSR 4 and XeSS (Windows) need Get DLSS / Get FSR 4 / Get XeSS in the launcher's Upscaling settings, else FSR 3.1 runs. Applies when this panel closes.", "SB_UPSCALER", "off", A_SCALE, 0,
      {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "dlss_ultra_performance",
       "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance", "xess", "xess_quality", "xess_balanced", "xess_performance", "xess_ultra_performance"},
@@ -806,6 +806,10 @@ static const char *val_name(int i) {
         buf[0] = 0;
         size_t o = 0;
         for (int b = 0; b < 16; b++) if (m & (1u << b)) o += (size_t)snprintf(buf + o, sizeof buf - o, "%s%s", o ? " / " : "", pad_name(b));
+        return buf;
+    }
+    if (g_cur[i] >= 0 && r->apply == A_SCALE && !strcmp(r->key, "resolution_scale") && gfx_options()->handheld) {      /* the names are docked heights; handheld scenes are 720 high (game_shim_eh.c sb_dims) */
+        snprintf(buf, sizeof buf, "%dp", (int)(atof(r->val[g_cur[i]]) * 720 + 0.5));
         return buf;
     }
     return g_cur[i] >= 0 ? r->name[g_cur[i]] : g_raw[i];

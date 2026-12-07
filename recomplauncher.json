@@ -303,7 +303,7 @@
     },
     {
       "id": "resolution_scale", "label": "Internal resolution", "group": "Graphics",
-      "help": "What the game renders at, times its own size.",
+      "help": "What the game renders at, times its own size. 1.0 is 1600 x 900 docked (900p), 2.4 is 4K.",
       "choices": [
         { "label": "0.4x", "set": { "resolution_scale": "0.4" } },
         { "label": "0.5x", "set": { "resolution_scale": "0.5" } },

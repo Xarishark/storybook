@@ -111,8 +111,8 @@ const std::vector<SettingDef>& setting_defs()
 			{{"0", "Muted"}, {"25", "25 %"}, {"50", "50 %"}, {"75", "75 %"}, {"100", "100 %"}, {"125", "125 %"}, {"150", "150 %"}, {"175", "175 %"}, {"200", "200 %"}}, 0, "100"},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
 		{"sounds", "Launcher sounds", "Soft ticks as you move through these pages", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
-		{"resolution_scale", "Internal resolution", "What the game renders at, times its own size",
-			{{"0.4", "0.4 ×"}, {"0.5", "0.5 ×"}, {"0.6", "0.6 ×"}, {"0.75", "0.75 ×"}, {"0.8", "0.8 ×"}, {"1.0", "1.0 ×"}, {"1.2", "1.2 ×"}, {"1.6", "1.6 ×"}, {"2.0", "2.0 ×"}, {"2.4", "2.4 ×"}, {"3.0", "3.0 ×"}},
+		{"resolution_scale", "Internal resolution", "The height the game renders at; 900p is its own, 2160p is 4K",
+			{{"0.4", "360p"}, {"0.5", "450p"}, {"0.6", "540p"}, {"0.75", "675p"}, {"0.8", "720p"}, {"1.0", "900p"}, {"1.2", "1080p"}, {"1.6", "1440p"}, {"2.0", "1800p"}, {"2.4", "2160p"}, {"3.0", "2700p"}},
 			1, "1.0"},
 		{"hdr", "HDR", "Auto follows the desktop's HDR; highlights go above white", {{"auto", "Auto"}, {"off", "Off"}, {"on", "On"}}, 1},
 		{"hdr_format", "HDR format", "HDR10 (10-bit PQ) or scRGB (16-bit linear float)", {{"hdr10", "HDR10"}, {"scrgb", "scRGB"}}, 1},
@@ -1565,6 +1565,8 @@ void App::refresh_settings(int bumped)
 			if (e != v.c_str() && !*e)
 				shown = std::to_string(std::clamp(int(fps), 60, 960)) + " fps";
 		}
+		if (i >= 0 && !std::strcmp(d.key, "resolution_scale") && same_value(ini_get(paths.config + "/graphics.ini", "", "console_mode", "docked"), "handheld"))   // the runtime reads console_mode without case
+			shown = std::to_string(int(std::atof(v.c_str()) * 720 + 0.5)) + "p";   // the names are docked heights; handheld scenes are 720 high
 		const int b = n < 64 ? bump_count[n] : 0;   // the value nudges the way it went; two names a direction, so a second change the same way starts it again
 		settings.push_back({d.name, d.note, shown, int(n),
 			b == 0 ? Rml::String("none") : Rml::String("0.22s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b"), setting_off(paths.config, d)});

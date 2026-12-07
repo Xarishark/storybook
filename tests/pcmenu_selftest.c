@@ -219,6 +219,8 @@ int main(int argc, char **argv) {
     panel(dir, "pcmenu_hdr_1280x720", 1280, 720);
     g_hdr_on = 0;
     assert(!strcmp(k_rows[rs].val[g_cur[rs]], "1.6"));
+    assert(!strcmp(val_name(rs), "1440p"));
+    { GfxOptions *go = (GfxOptions *)gfx_options(); go->handheld = 1; assert(!strcmp(val_name(rs), "1152p")); go->handheld = 0; }      /* 1.6 of handheld's 720 */
     assert(gfx_options()->aniso == 16 && gfx_options()->texture_lod_bias == -1.0f);      /* fixed: the file's anisotropic_filtering = 8 is not used */
     change(vsr, 1, 0); assert(gfx_options()->present == 4 && g_vsync_applied == 1 && (g_work & 2));      /* auto -> display */
     pcmenu_take_work(); change(rs, 1, 0); assert(row_restart(rs) && !(g_work & 4));      /* 1.6 -> 2.0: applies when the panel closes */
