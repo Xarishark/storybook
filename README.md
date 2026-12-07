@@ -34,7 +34,7 @@ cargo build --release --manifest-path tools/sbbuild/Cargo.toml
 
 ### 2. Run setup
 
-Pass either your own `.xci` / `.nsp` file directly (with your console's `prod.keys` via `--keys` or auto-discovered from standard locations like `~/.switch/prod.keys`), or an already-extracted dump folder containing `exefs/` and `romfs/`:
+Pass either your own `.xci` / `.nsp` file directly (with your console's `prod.keys` via `--keys` or auto-discovered from standard locations like `~/.switch/prod.keys`, and for a package with a console-personalized ticket your `title.keys`, beside `prod.keys` or via `--title-keys`), or an already-extracted dump folder containing `exefs/` and `romfs/`:
 
 ```bash
 # Directly from an XCI/NSP + prod.keys
