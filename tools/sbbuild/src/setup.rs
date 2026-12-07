@@ -73,7 +73,7 @@ const WINDOWS_LIBS: [(&str, &str, &str); 4] = [
 ];
 
 const USAGE: &str = "usage: sbbuild setup [--dump <folder|.nsp|.xci>] [--update <.nsp|.xci>] [--keys <prod.keys>] [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump]
-                     [--accept-licenses <nvidia,amd>]
+                     [--accept-licenses <nvidia,amd,intel>]
                      [--mods <folder>] [--llvm <folder>] [--repo <folder>]
 steps: deps verify convert mods tables lift compile link check (tools/sbbuild/README.md, \"Steps\", describes them)";
 

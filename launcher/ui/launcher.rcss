@@ -335,7 +335,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0; h
 .srow.tex { tab-index: none; border-bottom-color: transparent; margin-top: 6dp; }
 .srow.tex:focus { color: #46586e; }   /* :focus reaches the row from its button, which has no brush behind the row: keep its text readable */
 .srow.tex:focus .k .note { color: #6b7a8c; }
-.srow.tex .v { width: auto; min-width: 158dp; justify-content: center; gap: 8dp; }   /* auto: Get DLSS and Get FSR 4 side by side */
+.srow.tex .v { width: auto; min-width: 158dp; justify-content: center; gap: 8dp; }   /* auto: Get DLSS, Get FSR 4 and Get XeSS side by side */
 .srow.tex .btn { height: 36dp; line-height: 36dp; font-size: 15dp; padding: 0 18dp; nav: vertical; }
 
 /* ---- running foot: folio (left) and circular hints (right) ---- */
