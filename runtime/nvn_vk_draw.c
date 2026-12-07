@@ -158,6 +158,12 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
          * without extended dynamic state 3. SB_VK_DYN_A2C=0 / 1 forces either way on whole pipelines. */
         const char *e = getenv("SB_VK_DYN_A2C");
         int amd_sc = D.drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY && strstr(D.drv.driverInfo, "shader compiler") != NULL;
+        /* [Hotel Luigi #131] AMD's frozen Windows driver for Polaris / Vega (2.0.279) gets the wave loop's quad neighbours wrong along
+         * triangle edges (a dotted mesh): forward-jump fragment stages run in order there. RDNA 2 on the newer driver is fine the usual
+         * way (Witch Time issue 66). Here, before any stage is hashed: the variant is part of the hash. */
+        int amd_frozen = D.drv.driverID == VK_DRIVER_ID_AMD_PROPRIETARY && V.props.vendorID == 0x1002 && V.props.driverVersion == 0x00800117;
+        if (amd_frozen) mx_quadtest_set(4);
+        if (mx_quadtest()) printf("nvn_vk: fragment quad reads (SHFL): variant %d%s\n", mx_quadtest(), getenv("SB_VK_QUADTEST") ? " (SB_VK_QUADTEST)" : ": fragment stages with forward jumps only run in order on AMD's Polaris / Vega Windows driver 2.0.279 (SB_VK_QUADTEST=6 adds float neighbours, 0 = the usual way)");
         D.dyn_a2c = D.has_eds3 && (D.has_gpl || (e && e[0] ? atoi(e) != 0 : !(amd_sc || intel_old)));      /* the libraries hold no alpha to coverage: always dynamic with them */
         printf("nvn_vk: driver: %s, %s (id %d); alpha to coverage: %s\n", D.drv.driverName, D.drv.driverInfo, (int)D.drv.driverID,
                !D.has_eds3 ? "in the pipeline key" : D.dyn_a2c ? (e && e[0] && !atoi(e) && D.has_gpl ? "dynamic state (SB_VK_DYN_A2C=0 needs whole pipelines: SB_VK_GPL=0)" : "dynamic state") : e && e[0] ? "in the pipeline key (SB_VK_DYN_A2C=0)" : amd_sc ? "in the pipeline key: AMD's driver for RDNA 2 and older applies it while the dynamic state says off (issue 50)" : "in the pipeline key: Intel Windows driver below 101.5000 (issue 55)");

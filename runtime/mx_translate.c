@@ -1819,6 +1819,19 @@ static void analyze(Mx *e) {
     }
 }
 
+/* [Hotel Luigi #131] How a fragment SHFL (a read of the quad neighbours' registers) is emulated where the usual way comes out
+ * wrong. On an RX 470 with AMD's Windows driver (the "proprietary shader compiler" branch) Hotel Luigi saw the exact 16-bit
+ * halves of mx_quad3 give coloured specks, and the wave loop (subgroupAny) wrong neighbours along every triangle edge: characters
+ * under a dotted mesh. Bits: 2 = neighbours rebuilt as floats to first order, 4 = fragment stages with forward jumps only run
+ * their blocks in order whatever their length (no wave loop, snapshots between blocks). The Vulkan back end sets 4 for AMD's
+ * frozen Polaris / Vega Windows driver (mx_quadtest_set, before any stage is hashed; as in Witch Time #387, without the float
+ * neighbours: an integer SHFL payload needs the exact halves); SB_VK_QUADTEST=<bits> forces it, 6 = Hotel Luigi's variant, 0 = the
+ * usual way. Another translation: part of the stage hash (ssrc_hb) and of the preparation's marker.
+ * shortcut: a stage with a jump back and a SHFL inside the loop keeps the wave loop; none met so far, in-order loops if one shows the mesh */
+static int g_quadtest = -1;
+int mx_quadtest(void) { if (g_quadtest < 0) g_quadtest = getenv("SB_VK_QUADTEST") ? atoi(getenv("SB_VK_QUADTEST")) & 6 : 0; return g_quadtest; }
+void mx_quadtest_set(int bits) { if (!getenv("SB_VK_QUADTEST")) g_quadtest = bits & 6; }
+
 /* ---------------------------------------------------------------- whole shader */
 static const char *const k_prelude =
     "#define F(x) uintBitsToFloat(x)\n#define U(x) floatBitsToUint(x)\n"
@@ -1917,7 +1930,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
         if (op == MXOP_SHFL) shfl = 1;
         else if (op == MXOP_VOTE) vote = 1;
     }
-    e->seq = e->any_jump && !e->has_back && (in->stage == MX_VERTEX || (in->stage == MX_FRAGMENT && in->target == 1 && chain >= 16));
+    e->seq = e->any_jump && !e->has_back && (in->stage == MX_VERTEX || (in->stage == MX_FRAGMENT && in->target == 1 && (chain >= 16 || (mx_quadtest() & 4))));      /* [Hotel Luigi #131] bit 4: every such stage in order */
     /* [issue 257] Fragment stages WITH jumps back run in order too (each looped stretch is a for (;;)), including stages
      * with quad SHFLs as long as NO SHFL or VOTE lies inside any loop stretch: the quad snapshots run between top-level
      * blocks (where all four lanes of every quad reconverge, as in issue 107), while the loops themselves run per-lane
@@ -1997,6 +2010,11 @@ int mx_translate(const MxIn *in, MxOut *out) {
         if (e->uses_quad) {                      /* [issue 66] the values of the three other lanes of this quad (x across, y down, z diagonal). Derivatives, not subgroup
                                                   * quad swaps (green on an RX 6700 XT, issue 54): 16-bit halves as floats, so the differences are exact for any bits.
                                                   * mx_qneed: the snapshot bits a shuffle case reads (dispatcher only). */
+            if (mx_quadtest() & 2)                /* [Hotel Luigi #131] the neighbours as floats, first order (no derivative of a derivative, no exact halves) */
+                emit(&h, "uvec3 mx_quad3(uint v) { float f = F(v), sx = (uint(gl_FragCoord.x) & 1u) != 0u ? -1.0 : 1.0, sy = (uint(gl_FragCoord.y) & 1u) != 0u ? -1.0 : 1.0;\n"
+                         " float x = f + sx * dFdxFine(f), y = f + sy * dFdyFine(f);\n"
+                         " return uvec3(U(x), U(y), U(x + y - f)); }\n");
+            else
             emit(&h, "uvec3 mx_quad3(uint v) { vec2 h = vec2(float(v & 0xffffu), float(v >> 16)), sx = vec2((uint(gl_FragCoord.x) & 1u) != 0u ? -1.0 : 1.0), sy = vec2((uint(gl_FragCoord.y) & 1u) != 0u ? -1.0 : 1.0);\n"
                      " vec2 x = h + sx * dFdxFine(h), y = h + sy * dFdyFine(h), d = x + sy * dFdyFine(x);\n"
                      " return uvec3(uint(x.x + 0.5) | uint(x.y + 0.5) << 16, uint(y.x + 0.5) | uint(y.y + 0.5) << 16, uint(d.x + 0.5) | uint(d.y + 0.5) << 16); }\n");
