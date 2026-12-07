@@ -61,6 +61,28 @@ int nnpad_kb_bind_key(int idx, int vk, int clear_conflicts) {
     g_kb_stub[idx] = vk & 0xff;
     return 1;
 }
+int nnpad_kb_bind_col(int idx, int col, int vk) {      /* as nnpad_sdl.c's */
+    if (idx < 0 || idx >= KB_N || (col != 0 && col != 1)) return 0;
+    int cur = g_kb_stub[idx], p = cur & 0xff, s = (cur >> 8) & 0xff, next;
+    if (!vk) next = col ? p : s;
+    else if ((col ? s : p) == vk) next = cur;
+    else if ((col ? p : s) == vk) next = col ? (s ? s | vk << 8 : vk) : vk | p << 8;
+    else {
+        for (int j = 0; j < KB_N; j++) if (j != idx) {
+            int k1 = g_kb_stub[j] & 0xff, k2 = (g_kb_stub[j] >> 8) & 0xff;
+            if (k1 == vk) k1 = 0;
+            if (k2 == vk) k2 = 0;
+            if (!k1 && k2) { k1 = k2; k2 = 0; }
+            g_kb_stub[j] = k1 | (k2 << 8);
+        }
+        next = col ? (p ? p | vk << 8 : vk) : vk | s << 8;
+    }
+    if (!(next & 0xff) && next >> 8) next >>= 8;
+    g_kb_stub[idx] = next;
+    return 1;
+}
+static int g_wheel;
+int display_mouse_wheel_take(void) { int w = g_wheel; g_wheel = 0; return w; }
 int nnpad_kb_reset(void) { g_kb_stub[6] = 'Q'; g_kb_stub[8] = VK_LSHIFT | ('E' << 8); g_mcam = "off"; g_minv = "off"; g_msens = "1.0"; return 1; }
 const char *nnpad_kb_key_name(int idx) { static char b[16]; snprintf(b, sizeof b, "KB%d", idx); return b; }
 const char *nnpad_pro_name(int btn) { static const char *const n[16] = {"A","B","X","Y","STICK_L","STICK_R","L","R","ZL","ZR","PLUS","MINUS","LEFT","UP","RIGHT","DOWN"}; return btn >= 0 && btn < 16 ? n[btn] : ""; }
@@ -263,6 +285,27 @@ int main(int argc, char **argv) {
         g_cap = -1;
         assert(nnpad_kb_bind_key(k_rows[kb_l].slot, 'E', 1) && !strcmp(val_name(kb_l), "E") && !strcmp(val_name(kb_zl), "L-Shift"));
         assert(unbind_row(kb_l) && !strcmp(val_name(kb_l), "Unbound"));
+        {   /* two boxes a key row: the second box chosen, emptied, filled; the first emptied moves the second up */
+            g_kb_col = 1;
+            assert(activate(kb_zl, 1) && g_cap == kb_zl && g_cap_col == 1);
+            g_cap = -1;
+            assert(unbind_row(kb_zl) && nnpad_kb_vk(k_rows[kb_zl].slot) == VK_LSHIFT);
+            assert(nnpad_kb_bind_col(k_rows[kb_zl].slot, 1, 'G') && !strcmp(val_name(kb_zl), "L-Shift / G"));
+            g_sel = kb_zl; ensure_visible(); g_ver++;
+            panel(dir, "pcmenu_kb_col2_1280x720", 1280, 720);
+            g_kb_col = 0;
+            assert(unbind_row(kb_zl) && nnpad_kb_vk(k_rows[kb_zl].slot) == 'G');
+        }
+        {   /* the wheel: a row a notch (down = negative), stopping at the last row */
+            int list[NROW], total;
+            AcquireSRWLockExclusive(&g_lock); total = page_list(list); g_sel = list[0]; g_scroll = 0; g_ver++; ReleaseSRWLockExclusive(&g_lock);
+            g_wheel = -3; Sleep(200);
+            assert(g_sel == list[3] && g_wheel == 0);
+            g_wheel = -100; Sleep(200);
+            assert(g_sel == list[total - 1] && g_scroll > 0);
+            g_wheel = 100; Sleep(200);
+            assert(g_sel == list[0] && g_scroll == 0);
+        }
         assert(activate(kb_rst, 1) && g_reset_ask == 1 && !strcmp(val_name(kb_rst), "Press again to reset"));
         assert(activate(kb_rst, 1) && !g_reset_ask && !strcmp(val_name(kb_l), "Q") && !strcmp(g_mcam, "off"));
         /* scroll down to bottom of Page 1 */

@@ -1390,6 +1390,32 @@ int nnpad_kb_bind_key(int idx, int vk, int clear_conflicts) {
     unlock();
     return ok;
 }
+/* [storybook] the PC panel's two boxes a row: vk into box col (0 first, 1 second) of binding idx, the other box kept. A key
+ * already in the row's other box swaps places; one that another binding has is taken from it (as nnpad_kb_bind_key); vk 0
+ * empties the box, and a second key left alone moves up. */
+int nnpad_kb_bind_col(int idx, int col, int vk) {
+    if (idx < 0 || idx >= KB_N || (col != 0 && col != 1)) return 0;
+    vk &= 0xff;
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int cur = g_cfg.kb_vk[idx], p = cur & 0xff, s = (cur >> 8) & 0xff, ok = 1, next;
+    if (!vk) next = col ? p : s;
+    else if ((col ? s : p) == vk) next = cur;
+    else if ((col ? p : s) == vk) next = col ? (s ? s | vk << 8 : vk) : vk | p << 8;
+    else {
+        for (int j = 0; j < KB_N; j++) {
+            if (j == idx) continue;
+            int v = g_cfg.kb_vk[j], k1 = v & 0xff, k2 = (v >> 8) & 0xff;
+            if (k1 != vk && k2 != vk) continue;
+            if (k1 == vk) k1 = 0;
+            if (k2 == vk) k2 = 0;
+            ok &= kb_set_locked(j, k1 | k2 << 8);
+        }
+        next = col ? (p ? p | vk << 8 : vk) : vk | s << 8;
+    }
+    if (next != cur) ok &= kb_set_locked(idx, next);
+    unlock();
+    return ok;
+}
 int nnpad_kb_reset(void) {
     lock(); if (!g_cfg.path[0]) cfg_load(1);
     int ok = 1;
@@ -1891,6 +1917,18 @@ int nnpad_selftest(const NnHidHooks *h) {
             ok = ok && nnpad_kb_vk(6) == 0 && nnpad_kb_vk(8) == VK_LSHIFT;
             ok = ok && nnpad_kb_reset() && nnpad_kb_vk(6) == 'Q' && nnpad_kb_vk(8) == KB2(VK_LSHIFT, 'E') && !nnpad_mouse_cfg(NULL, NULL);
             check(ok, "keyboard remap API: nnpad_kb_bind_key clears conflicts, unbinds to none, persists to controllers.ini, nnpad_kb_reset restores defaults");
+        }
+        {   /* the panel's two boxes (defaults: B = BACKSPACE, V; ZL = LSHIFT, E; L = Q) */
+            ok = nnpad_kb_bind_col(1, 1, 'G') && nnpad_kb_vk(1) == KB2(VK_BACK, 'G');                     /* second box only */
+            ok = ok && nnpad_kb_bind_col(1, 0, 'G') && nnpad_kb_vk(1) == KB2('G', VK_BACK);               /* the row's other key: they swap */
+            ok = ok && nnpad_kb_bind_col(1, 1, 'E') && nnpad_kb_vk(1) == KB2('G', 'E') && nnpad_kb_vk(8) == VK_LSHIFT;      /* taken from ZL */
+            ok = ok && nnpad_kb_bind_col(1, 0, 0) && nnpad_kb_vk(1) == 'E';                              /* first box emptied: E moves up */
+            ok = ok && nnpad_kb_bind_col(6, 1, 'Z') && nnpad_kb_vk(6) == KB2('Q', 'Z') && nnpad_kb_bind_col(6, 1, 0) && nnpad_kb_vk(6) == 'Q';
+            h->key('E', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 1ull << 1; h->key('E', 0);
+            lock(); cfg_load(0); unlock();
+            ok = ok && nnpad_kb_vk(1) == 'E' && nnpad_kb_vk(8) == VK_LSHIFT;
+            ok = ok && nnpad_kb_reset() && nnpad_kb_vk(1) == KB2(VK_BACK, 'V') && nnpad_kb_vk(8) == KB2(VK_LSHIFT, 'E');
+            check(ok, "keyboard remap, two boxes a row: one box set, swaps within the row, a key taken from another binding, an emptied first box");
         }
         /* rebinding from the file, reloaded while running */
         Sleep(1100);

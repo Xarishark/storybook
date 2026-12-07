@@ -40,6 +40,7 @@ int  nnpad_kb_primary_vk(int idx);               /* primary virtual key for idx 
 int  nnpad_kb_default_vk(int idx);               /* built-in Storybook default packed virtual key(s) for idx */
 int  nnpad_kb_set(int idx, int vk_packed);       /* sets binding idx (0 = unbound) and persists [keyboard] in controllers.ini */
 int  nnpad_kb_bind_key(int idx, int vk, int clear_conflicts); /* interactive capture: binds idx to single key vk (0 = unbind), optionally clearing vk from other bindings */
+int  nnpad_kb_bind_col(int idx, int col, int vk); /* the PC panel: vk (0 = empty) into box col (0 first, 1 second) of idx, the other box kept; swaps within the row, clears vk from other bindings */
 int  nnpad_kb_reset(void);                       /* resets all keyboard (+ mouse) bindings to Storybook defaults and persists [keyboard] */
 int  nnpad_key_vk(const char *name);             /* one key name of controllers.ini (W, SPACE, LSHIFT, MOUSE1, ...) -> virtual key, 0 = unknown */
 const char *nnpad_kb_key_name(int idx);          /* controllers.ini key name for idx ("A".."DOWN", "LSTICK_LEFT".."WALK") */
