@@ -23,7 +23,7 @@ int  nnpad_prompts_set(const char *val);
 const char *nnpad_layout_setting(void);
 int  nnpad_layout_set(const char *val);
 int  nnpad_init(void);                           /* SDL up (no video, no window); 0 = failed. Also loads controllers.ini. */
-void nnpad_poll(int force);                      /* hot-plug, config reload; cheap when called often (at most once per ms) */
+void nnpad_poll(int force);                      /* hot-plug, config reload; cheap when called often (at most once per 4 ms) */
 int  nnpad_present(int player);                  /* a device is assigned to this player slot */
 int  nnpad_get(int player, NnPadState *out);     /* 0 = none; applies [controller] button remapping */
 int  nnpad_get_raw(int player, NnPadState *out); /* 0 = none; unremapped hardware/layout state (for menu navigation & press-to-bind capture) */

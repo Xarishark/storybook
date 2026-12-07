@@ -50,7 +50,7 @@ and `romfs/` (the `.pkz` archives and `movie/`). Every step derives its files fr
 | mods | optional: code mods (`*.pchtxt`, `*.ips`) patched into `targets/exefs/main.elf` ("Mods" below; always runs, to notice a changed mods folder) |
 | tables | `runtime/gen/` from your sdk and main (layout, imports, lifted SDK functions, SDK constants), plus the copies of `runtime/gen_static/` |
 | lift | your main.elf -> `build/gen_eh` (C) |
-| compile | `build/gen_eh` -> `build/obj` (clang -O2; the longest step). For this PC's own processor: `-march=x86-64-v3` with AVX2 and FMA, `-march=x86-64-v2` with SSE4.2, neither on an older one (`Target::cpu_level`; `SB_CPU_LEVEL=1\|2\|3` forces one). A build copied to an older processor must be compiled again there |
+| compile | `build/gen_eh` -> `build/obj` (clang -O2; the longest step). For this PC's own processor: `-march=x86-64-v3` with AVX2 and FMA, `-march=x86-64-v2` with SSE4.2, neither on an older one (`Target::cpu_level_for`, with `-m` feature flags for a clang older than 12; `SB_CPU_LEVEL=1\|2\|3` forces one). A build copied to an older processor must be compiled again there |
 | link | `build/game.so` with the runtime (prebuilt, or built here); `game.dll` and `storybook-game.exe` on Windows |
 | check | skipped: the lifter's check against Unicorn is `tools/lifter-check` ("Regression tests" below) |
 

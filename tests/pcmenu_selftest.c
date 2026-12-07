@@ -213,6 +213,13 @@ int main(int argc, char **argv) {
     panel(dir, "pcmenu_3840x2160", 3840, 2160);
     sec_go(0); g_sel = vsr; g_ver++;
     panel(dir, "pcmenu_1920x1080", 1920, 1080);
+    {   /* Performance overlay: a live row in Display */
+        int po = row_of("frame_time_overlay");
+        assert(po >= 0 && row_sec(po) == 0 && k_rows[po].apply == A_LIVE && g_cur[po] == 0);
+        change(po, 1, 0); assert(gfx_options()->overlay == 1 && !row_restart(po));
+        assert(gfx_ini_get("frame_time_overlay", buf, sizeof buf) && !strcmp(buf, "on"));
+        change(po, -1, 0); assert(gfx_options()->overlay == 0);
+    }
     /* Quit to desktop (issues 212, 277): the first press asks, a move away forgets it, the second press quits; left / right do nothing */
     int quit = row_of("quit");
     assert(quit >= 0 && row_on(quit) && !strcmp(val_name(quit), "Quit"));
@@ -266,6 +273,33 @@ int main(int argc, char **argv) {
     assert(pcmenu_gate(1, 1u << 10) == 1);                 /* player 1's release does not free player 2 */
     assert(pcmenu_gate(1, 0) == 0 && pcmenu_gate(1, 1u << 10) == 0);      /* let go, then a new press reaches the game */
     assert(pcmenu_gate(0, 1u << 0) == 0);
+    /* the performance overlay (kind 2, Witch-Time issue 339): opaque pixels at the top right, drawn again for new text and a new size */
+    {
+        int r[4], r2[4];
+        unsigned g1 = 0, g2 = 0, g3 = 0;
+        assert(pcmenu_kind() == 0 && !pcmenu_panel_size(1280, 720, r, &g1));
+        assert(gfx_option_set("frame_time_overlay", "on") && gfx_options()->overlay == 1);
+        assert(pcmenu_kind() == 0);                        /* until display.c reports the first second */
+        pcmenu_perf(60, 16.67);
+        assert(pcmenu_kind() == 2 && pcmenu_panel_size(1280, 720, r, &g1) == 2);
+        assert(r[0] > 0 && r[1] > 0 && r[2] > 0 && r[3] > 0 && r[0] + r[2] <= 1280 && r[1] + r[3] <= 720);
+        uint8_t *px = malloc((size_t)r[2] * r[3] * 4);
+        pcmenu_panel_read(px, r[2], r[3]);
+        int ink = 0;
+        for (int i = 0; i < r[2] * r[3]; i++) { assert(px[i * 4 + 3] == 255); if (px[i * 4 + 2] < 160) ink++; }
+        assert(ink > 20);                                  /* the digits were drawn */
+        assert(px[((size_t)2 * r[2] + 1) * 4 + 0] == C_PAPER.b && px[((size_t)2 * r[2] + 1) * 4 + 1] == C_PAPER.g && px[((size_t)2 * r[2] + 1) * 4 + 2] == C_PAPER.r);
+        memset(g_px, 0xAA, (size_t)g_pw * g_ph * 4);       /* a reused buffer: nothing of it shows through */
+        pcmenu_perf(59, 16.95);
+        assert(pcmenu_panel_size(1280, 720, r2, &g2) == 2 && g2 != g1);
+        pcmenu_panel_read(px, r2[2], r2[3]);
+        assert(px[((size_t)2 * r2[2] + 1) * 4 + 0] == C_PAPER.b && px[((size_t)2 * r2[2] + 1) * 4 + 3] == 255);
+        { char pp[300]; snprintf(pp, sizeof pp, "%s/pcmenu_perf_1280x720.bmp", dir); save_bmp(pp, px, r2[2], r2[3]); }
+        assert(pcmenu_panel_size(1920, 1080, r2, &g3) == 2 && g3 != g2 && r2[0] > r[0] && r2[0] + r2[2] <= 1920);
+        free(px);
+        assert(gfx_option_set("frame_time_overlay", "off") && gfx_options()->overlay == 0);
+        assert(pcmenu_kind() == 0 && !pcmenu_panel_size(1920, 1080, r2, &g3));
+    }
     /* a new version over a player's file: its comments and keys, the player's values and keys, the old file kept */
     char old[320], bak[330];
     snprintf(old, sizeof old, "%s/graphics_old.ini", dir); snprintf(bak, sizeof bak, "%s.bak", old);
