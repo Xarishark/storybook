@@ -54,12 +54,16 @@ static struct {
     int has_vids, has_cbc, has_pv, has_iu8, has_plr, has_vad, has_push, has_eds3, has_fault, debug;
     int has_gpl, ext_gpl, ext_so, has_budget;
     int use_rp;                                    /* [issue 55] VkRenderPass / VkFramebuffer instead of dynamic rendering (Intel Windows < 101.5000; SB_VK_RENDERPASS=0/1) */
+    int intel_old;                                 /* [issue 55] Intel Windows igvk64.dll below 101.5000 (Vulkan 1.3.215, e.g. UHD 620 101.2127, Iris Xe 101.3111) */
+    int intel_igpu;                                /* [Witch Time issues 330, 332] Intel's Windows driver on an integrated GPU, any version */
     int sg_known; uint32_t sg_stages;              /* [storybook] the stages with subgroup operations (nvn_vk_m4.c vk_lone_lane) */
     int dyn_a2c;                                   /* [issue 50] alpha to coverage is dynamic state (else part of the pipeline key) */
     int no_fc;                                     /* [storybook] MxIn.no_fc: the driver has no shaderSignedZeroInfNanPreserveFloat32 (SB_VK_NOFC=0/1 forces it) */
     VkPhysicalDeviceDriverProperties drv;
     VkPhysicalDeviceMemoryProperties mp;
 } D;
+static uint32_t g_ckn;                             /* ckpt, below: read at a submission */
+static int g_ck_rec;                               /* SB_VK_CHECKPOINTS on any driver: records + ckpt_stuck (2 = self-test) */
 static int g_ck_on;                                /* [issue 26] SB_VK_CHECKPOINTS (ckpt, after nvn_vk_m4.c) */
 static void vkd_fail(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); printf("nvn_vk: FATAL: "); vprintf(fmt, ap); printf("\n"); va_end(ap); fflush(stdout); ExitProcess(6);
@@ -101,6 +105,7 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
     int intel_win = D.drv.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS;
     uint32_t intel_maj = V.props.driverVersion >> 14, intel_min = V.props.driverVersion & 0x3fffu;
     int intel_old = intel_win && (intel_maj < 101 || (intel_maj == 101 && intel_min < 5000));
+    D.intel_old = intel_old;
     const char *rpe = getenv("SB_VK_RENDERPASS");
     D.use_rp = rpe && rpe[0] ? atoi(rpe) != 0 : intel_old;
     D.f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2; D.f11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
@@ -123,18 +128,26 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
     EXT(has_iu8, "VK_EXT_index_type_uint8", iu8, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_INDEX_TYPE_UINT8_FEATURES_EXT)
     EXT(has_plr, "VK_EXT_primitive_topology_list_restart", plr, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRIMITIVE_TOPOLOGY_LIST_RESTART_FEATURES_EXT)
     EXT(has_vad, "VK_EXT_vertex_attribute_divisor", vad, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT)
-    if (!(getenv("SB_VK_EDS3") && !atoi(getenv("SB_VK_EDS3")))) { EXT(has_eds3, "VK_EXT_extended_dynamic_state3", eds3, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT) }
+    /* [Witch Time issue 330] Intel integrated GPUs on Windows (igvk64.dll, e.g. 11th Gen UHD 8086:9a78 on 101.7092) leave opaque
+     * 3D frame trails/ghosting with VK_EXT_extended_dynamic_state3 enabled; SB_VK_EDS3=0 alone fixes it. Keep blend /
+     * write-mask / polygon / multisample state in the pipeline key there (SB_VK_EDS3=1 forces the extension back on). */
+    int intel_igpu = intel_win && V.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    D.intel_igpu = intel_igpu;
+    const char *eds3e = getenv("SB_VK_EDS3");
+    int eds3_want = eds3e && eds3e[0] ? atoi(eds3e) != 0 : !intel_igpu;
+    if (eds3_want) { EXT(has_eds3, "VK_EXT_extended_dynamic_state3", eds3, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT) }
     /* session 9: graphics pipeline libraries (nvn_vk_m4.c "graphics pipeline libraries"): the stage pair is compiled at loading
      * without the pass formats, a draw only LINKS. SB_VK_GPL=1 turns it on (needs extended dynamic state 3 as well). */
     D.ext_gpl = has_name(dext, ndext, "VK_EXT_graphics_pipeline_library") && has_name(dext, ndext, "VK_KHR_pipeline_library"); D.ext_so = has_name(dext, ndext, "VK_EXT_shader_object");
-    if (D.ext_gpl && vk_gpl_mode() && !D.use_rp) { D.exts[D.next++] = "VK_KHR_pipeline_library"; EXT(has_gpl, "VK_EXT_graphics_pipeline_library", gpl, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT) }
+    if (D.ext_gpl && vk_gpl_mode() && !D.use_rp && eds3_want) { D.exts[D.next++] = "VK_KHR_pipeline_library"; EXT(has_gpl, "VK_EXT_graphics_pipeline_library", gpl, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_FEATURES_EXT) }
     EXT(has_fault, "VK_EXT_device_fault", fault, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT)      /* [issue 140] a lost device says what faulted (fault_dump) */
 #undef EXT
-    {   /* [issue 26] SB_VK_CHECKPOINTS=1: NVIDIA's diagnostic checkpoints (ckpt) */
+    {   /* [issue 26] SB_VK_CHECKPOINTS=1: draw / dispatch records on any driver (ckpt, ckpt_stuck); NVIDIA's diagnostic checkpoints where the driver has them */
         const char *e = getenv("SB_VK_CHECKPOINTS");
-        g_ck_on = e && atoi(e) && has_name(dext, ndext, "VK_NV_device_diagnostic_checkpoints");
+        g_ck_rec = e ? atoi(e) : 0;
+        g_ck_on = g_ck_rec && has_name(dext, ndext, "VK_NV_device_diagnostic_checkpoints");
         if (g_ck_on) D.exts[D.next++] = "VK_NV_device_diagnostic_checkpoints";
-        if (e && atoi(e)) printf("nvn_vk: SB_VK_CHECKPOINTS=1: %s\n", g_ck_on ? "a checkpoint before every draw and dispatch (VK_NV_device_diagnostic_checkpoints); a lost device prints the last ones the GPU passed" : "the driver has no VK_NV_device_diagnostic_checkpoints: off");
+        if (e && atoi(e)) printf("nvn_vk: SB_VK_CHECKPOINTS=1: %s\n", g_ck_on ? "a checkpoint before every draw and dispatch (VK_NV_device_diagnostic_checkpoints); a lost device prints the last ones the GPU passed" : "the driver has no VK_NV_device_diagnostic_checkpoints: records only; a wait for the GPU of over 0.5 s prints the submissions in flight and the draws of the first unfinished one (\"nvn_vk_stuck:\"; SB_VK_SPLIT=1 makes about one submission per pass)");
     }
     dlss_device_exts(dext, ndext);                 /* [storybook] Witch-Time issue 190 (nvn_vk_dlss.c) */
     tail = fsr4_device_exts(dext, ndext, tail);    /* [storybook] FSR 4 (nvn_vk_fsr4.c) */
@@ -149,7 +162,9 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
     /* session 4: blend / mask / polygon / multisample state out of the pipeline key, only when the GPU has ALL of these (else all stay in the key) */
     D.has_eds3 = D.has_eds3 && D.eds3.extendedDynamicState3ColorBlendEnable && D.eds3.extendedDynamicState3ColorBlendEquation && D.eds3.extendedDynamicState3ColorWriteMask && D.eds3.extendedDynamicState3PolygonMode &&
                  D.eds3.extendedDynamicState3AlphaToCoverageEnable && D.eds3.extendedDynamicState3SampleMask && (D.eds3.extendedDynamicState3DepthClampEnable || !D.f2.features.depthClamp);
-    printf("nvn_vk: extended dynamic state 3 (blend enable / equation / write mask, polygon mode, alpha to coverage, sample mask, depth clamp dynamic = not in the pipeline key): %s\n", D.has_eds3 ? "yes" : "no");
+    printf("nvn_vk: extended dynamic state 3 (blend enable / equation / write mask, polygon mode, alpha to coverage, sample mask, depth clamp dynamic = not in the pipeline key): %s%s\n",
+           D.has_eds3 ? "yes" : "no",
+           D.has_eds3 ? "" : eds3e && eds3e[0] && !atoi(eds3e) ? " (SB_VK_EDS3=0)" : !eds3_want && intel_igpu ? " (disabled by default on Intel integrated Windows drivers, Witch Time issue 330; SB_VK_EDS3=1 enables it)" : "");
     D.has_gpl = D.has_gpl && D.gpl.graphicsPipelineLibrary && D.has_eds3 && D.has_vids && !D.use_rp;
     printf("nvn_vk: driver support for pipelines without a hold: VK_EXT_graphics_pipeline_library %s, VK_EXT_shader_object %s, extended dynamic state 3 (all seven states) %s, vertex input dynamic state %s | pipeline libraries in use: %s\n",
            D.ext_gpl ? "yes" : "NO", D.ext_so ? "yes" : "NO", D.has_eds3 ? "yes" : "NO", D.has_vids ? "yes" : "NO", D.has_gpl ? "YES" : "no");
@@ -178,7 +193,7 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
         printf("nvn_vk_path: %s: %s (SB_VK_GPL %s; default %d; SB_VK_GPL=0 is the switch back to whole pipelines)\n",
                D.has_gpl && m >= 2 ? "STAGE LIBRARIES + preparation + loading barrier (a draw links, nothing is compiled in a fight)" : D.has_gpl ? "PAIR LIBRARIES (SB_VK_GPL=1, a measurement mode)" : "WHOLE PIPELINES (made by the workers from the list of earlier runs; a first use can hold a frame)",
                D.use_rp ? "VkRenderPass fallback uses whole pipelines" : !m ? (e ? "turned off by SB_VK_GPL=0" : "off by default in this build") : D.has_gpl ? (e ? "asked for by SB_VK_GPL" : "the default: the driver has VK_EXT_graphics_pipeline_library, extended dynamic state 3 and dynamic vertex input") :
-               !D.ext_gpl ? "the driver has NO VK_EXT_graphics_pipeline_library: fallen back" : "the driver lacks extended dynamic state 3 or dynamic vertex input: fallen back", e ? e : "not set", VK_GPL_DEFAULT);
+               !eds3_want && intel_igpu ? "extended dynamic state 3 disabled on Intel integrated Windows drivers (Witch Time issue 330): fallen back" : !D.ext_gpl ? "the driver has NO VK_EXT_graphics_pipeline_library: fallen back" : "the driver lacks extended dynamic state 3 or dynamic vertex input: fallen back", e ? e : "not set", VK_GPL_DEFAULT);
     }
     if (!D.f13.synchronization2) vkd_fail("the device lacks synchronization2");
     if (!D.has_vids)                               /* finding 116: AMD Polaris (RX 400/500) on Windows, older drivers */
@@ -360,6 +375,7 @@ static VkBuffer vbuf_new(uint64_t size, VkFlags usage, VMem *mem) {
 typedef struct {
     VkCommandBuffer cmd, up; VkFence fence;         /* up: finding 140, copies submitted before cmd */
     VkDescriptorPool pool[16]; int npool, ipool, pending, up_rec, up_ovl; uint64_t serial; LONG64 ts_frame;
+    uint32_t ck0, ck1;                              /* SB_VK_CHECKPOINTS: its records are the markers ck0 + 1 .. ck1 */
     VkDescriptorPool buf_pool[BUFSET_PAGES]; VkDescriptorSet buf_set[BUFSET_PAGES * BUFSET_PAGE];
     unsigned buf_used, buf_count; int buf_full;
 } Slot;
@@ -453,8 +469,17 @@ static void oq_land(int si) {                     /* slot_wait: the slot's GPU w
     int n = g_oq_used[si];
     static uint64_t r[OQ_MAX];
     if (!g_oq_nev[si]) return;
-    if (n && vkGetQueryPoolResults(V.device, g_oq_pool, (uint32_t)(si * OQ_MAX), (uint32_t)n, sizeof r[0] * (size_t)n, r, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS)
-        memset(r, 0, sizeof r[0] * (size_t)n);
+    if (n) {
+        /* [Witch Time issue 327] The slot's fence has already signalled in slot_wait. Read without WAIT_BIT first so a lost
+         * device or unwritten query on old Intel Windows drivers (igvk64.dll < 101.5000) does not busy-spin 5+ s
+         * in vkGetQueryPoolResults; retry with WAIT_BIT only on VK_NOT_READY when not on old Intel, and never
+         * swallow VK_ERROR_DEVICE_LOST. */
+        VkResult qr = vkGetQueryPoolResults(V.device, g_oq_pool, (uint32_t)(si * OQ_MAX), (uint32_t)n, sizeof r[0] * (size_t)n, r, 8, VK_QUERY_RESULT_64_BIT);
+        if (qr == VK_NOT_READY && !D.intel_old)
+            qr = vkGetQueryPoolResults(V.device, g_oq_pool, (uint32_t)(si * OQ_MAX), (uint32_t)n, sizeof r[0] * (size_t)n, r, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+        if (qr == VK_ERROR_DEVICE_LOST) vk_fatal("vkGetQueryPoolResults", qr);
+        if (qr != VK_SUCCESS) memset(r, 0, sizeof r[0] * (size_t)n);
+    }
     for (int i = 0; i < g_oq_nev[si]; i++) {
         OqEv *e = &g_oq_ev[si][i];
         if (e->q >= 0) g_oq_run += r[e->q];
@@ -604,11 +629,23 @@ static LONG64 g_fu_frames, g_fu_total, g_fu_linked, g_fu_made, g_fu_newsig, g_fu
 #define VK_SPLIT_DEFAULT 0
 static LONG64 g_tl_t0, g_tl_first, g_tl_last, g_tl_sum[8], g_tl_n;      /* sums: 0 first submission, 1 last submission, 2 present job, 3 fence waits (count), 4 fence wait ticks, 5 end of a fence wait after the batch start */
 void nvn_front_done_moved(void);                   /* nvn_gl.c (finding 138): R.done moved, a game thread may wait for it */
+/* SB_VK_CHECKPOINTS=1 on a driver without NVIDIA's checkpoints or VK_EXT_device_fault (Intel: the GPU hangs, Windows
+ * resets it 2 s later and nothing says where): a wait that lasts over 0.5 s reports, while the device still answers,
+ * which submissions are finished and the draws of the first that is not (ckpt_stuck). =2 is the self-test: no 0.5 s. */
+static void ckpt_stuck(void);
+static VkResult ck_wait(Slot *s, uint64_t ns) {
+    uint64_t first = g_ck_rec > 1 ? 0 : 500000000ull;
+    if (!g_ck_rec || ns <= first) return vkWaitForFences(V.device, 1, &s->fence, VK_TRUE, ns);
+    VkResult r = vkWaitForFences(V.device, 1, &s->fence, VK_TRUE, first);
+    if (r != VK_TIMEOUT) return r;
+    ckpt_stuck();
+    return vkWaitForFences(V.device, 1, &s->fence, VK_TRUE, ns - first);
+}
 static void slot_wait(Slot *s) {
     if (!s->pending) return;
     for (int i = 0; i < NSLOT; i++) if (R.slot[i].pending && R.slot[i].serial < s->serial) slot_wait(&R.slot[i]);   /* [Recomps#1] in submission order (oq_land) */
     LONG64 t0 = tk();
-    VkResult r = vkWaitForFences(V.device, 1, &s->fence, VK_TRUE, 20000000000ull);
+    VkResult r = ck_wait(s, 20000000000ull);
     g_tm[0] += tk() - t0;
     if (r != VK_SUCCESS) { if (r == VK_ERROR_DEVICE_LOST) fault_dump(); ckpt_dump(); vkd_fail(r == VK_TIMEOUT ? "a submitted command buffer did not finish within 20 s (%s): the GPU is stuck" : "the wait for a submitted command buffer ended with %s (no 20 s passed): the GPU hung or faulted and the driver or the system reset it", vk_result_name(r)); }      /* [issue 163] a lost device ends the wait at once: "within 20 s" was read as a 20 s wait */
     VKC(vkResetFences(V.device, 1, &s->fence));
@@ -748,6 +785,7 @@ static uint64_t cmd_submit(VkSemaphore wait, VkSemaphore signal) {
     sb.commandBufferCount = ncb; sb.pCommandBuffers = cbs;
     VKC(vkQueueSubmit(V.queue, 1, &sb, s->fence));
     s->pending = 1; s->serial = ++R.serial;
+    { static uint32_t sub; s->ck0 = sub; s->ck1 = sub = g_ckn; }      /* SB_VK_CHECKPOINTS: this submission's records */
     R.recording = 0; R.cmd = NULL; R.flushes++;
     return R.serial;
 }
@@ -1158,7 +1196,7 @@ static VkRenderPass rp_get(const RpKey *k0) {
     VkAttachmentDescription atts[9];
     VkAttachmentReference cref[8], dref;
     uint32_t natt = 0;
-    int has_color = 0, has_depth = k.dfmt != 0, any_general = 0;
+    int has_color = 0, has_depth = k.dfmt != 0;
     for (int i = 0; i < k.ncolor; i++) {
         if (k.cfmt[i]) {
             VkImageLayout lay = k.clayout[i] ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1170,7 +1208,7 @@ static VkRenderPass rp_get(const RpKey *k0) {
             a->stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; a->stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
             a->initialLayout = lay; a->finalLayout = lay;
             cref[i].attachment = natt; cref[i].layout = lay;
-            natt++; has_color = 1; if (k.clayout[i]) any_general = 1;
+            natt++; has_color = 1;
         } else {
             cref[i].attachment = VK_ATTACHMENT_UNUSED; cref[i].layout = VK_IMAGE_LAYOUT_UNDEFINED;
         }
@@ -1187,7 +1225,7 @@ static VkRenderPass rp_get(const RpKey *k0) {
         a->stencilStoreOp = (asp & VK_IMAGE_ASPECT_STENCIL_BIT) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         a->initialLayout = lay; a->finalLayout = lay;
         dref.attachment = natt; dref.layout = lay;
-        natt++; if (k.dlayout) any_general = 1;
+        natt++;
     }
     VkSubpassDescription sub;
     memset(&sub, 0, sizeof sub);
@@ -1197,14 +1235,15 @@ static VkRenderPass rp_get(const RpKey *k0) {
     VkSubpassDependency dep[2];
     uint32_t ndep = 0;
     if (natt) {
-        VkPipelineStageFlags stg = 0; VkAccessFlags acc = 0;
+        /* [Witch Time issue 327] Always include FRAGMENT_SHADER / SHADER_READ in pDependencies regardless of GENERAL vs OPTIMAL
+         * attachment layouts: pipelines are compiled against the OPTIMAL VkRenderPass (nvn_vk_m4.c), and Vulkan
+         * render-pass compatibility (VUID-vkCmdDraw*-renderPass-02684) requires identical subpass dependencies. */
+        VkPipelineStageFlags stg = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        VkAccessFlags acc = VK_ACCESS_SHADER_READ_BIT;
         if (has_color) { stg |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT; acc |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; }
         if (has_depth) { stg |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT; acc |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT; }
-        if (any_general) { stg |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT; acc |= VK_ACCESS_SHADER_READ_BIT; }
-        if (stg) {
-            dep[ndep++] = (VkSubpassDependency){VK_SUBPASS_EXTERNAL, 0, stg, stg, acc, acc, 0};
-            dep[ndep++] = (VkSubpassDependency){0, VK_SUBPASS_EXTERNAL, stg, stg, acc, acc, 0};
-        }
+        dep[ndep++] = (VkSubpassDependency){VK_SUBPASS_EXTERNAL, 0, stg, stg, acc, acc, 0};
+        dep[ndep++] = (VkSubpassDependency){0, VK_SUBPASS_EXTERNAL, stg, stg, acc, acc, 0};
     }
     VkRenderPassCreateInfo ci = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO};
     ci.attachmentCount = natt; ci.pAttachments = natt ? atts : NULL;
@@ -1828,11 +1867,11 @@ typedef struct { long long frame; uint32_t draw; uint8_t kind; uint64_t hb[3]; }
 static CkRec g_ck[CK_N];
 static uint32_t g_ckn;                             /* records made; marker = 1 + the record's number */
 static void ckpt(int kind, const VStage *a, const VStage *b, const VStage *c) {
-    if (!g_ck_on || !vkCmdSetCheckpointNV_ || !R.cmd) return;
+    if (!g_ck_rec || !R.cmd) return;
     uint32_t i = g_ckn++ % CK_N;
     g_ck[i].frame = nvn_front_frame_next(); g_ck[i].draw = (uint32_t)R.frame_draws; g_ck[i].kind = (uint8_t)kind;
     g_ck[i].hb[0] = a ? a->hb : 0; g_ck[i].hb[1] = b ? b->hb : 0; g_ck[i].hb[2] = c ? c->hb : 0;
-    vkCmdSetCheckpointNV_(R.cmd, (void *)(uintptr_t)g_ckn);
+    if (vkCmdSetCheckpointNV_) vkCmdSetCheckpointNV_(R.cmd, (void *)(uintptr_t)g_ckn);
 }
 static void ckpt_print(const char *what, uint32_t m) {
     if (!m || m > g_ckn || g_ckn - m >= CK_N) { printf("  %s: marker %u (no record)\n", what, m); return; }
@@ -1840,6 +1879,27 @@ static void ckpt_print(const char *what, uint32_t m) {
     printf("  %s: marker %u of %u: frame %lld, draw %u of the frame, %s, stages hb %016llx %016llx %016llx\n", what, m, g_ckn, k->frame, k->draw,
            k->kind == 3 ? "before an FSR pass (stages hb = the pass: 0 motion vectors, 1 prepare inputs, 2 luma pyramid, 3 shading change pyramid, 4 shading change, 5 reactivity, 6 luma instability, 7 accumulate, then its blit)" :
            k->kind == 2 ? "END of that draw or dispatch" : k->kind ? "before a compute dispatch" : k->hb[2] ? "before a draw (vertex, fragment, tessellation evaluation)" : "before a draw (vertex, fragment)", (unsigned long long)k->hb[0], (unsigned long long)k->hb[1], (unsigned long long)k->hb[2]);
+}
+static void ckpt_stuck(void) {
+    static uint64_t told; static int tests;
+    const Slot *stuck = NULL;
+    uint64_t prev = 0;
+    for (;;) {                                      /* in submission order: the GPU works through them one after the other */
+        const Slot *s = NULL;
+        for (int i = 0; i < NSLOT; i++) if (R.slot[i].pending && R.slot[i].serial > prev && (!s || R.slot[i].serial < s->serial)) s = &R.slot[i];
+        if (!s) break;
+        prev = s->serial;
+        VkResult r = vkGetFenceStatus(V.device, s->fence);
+        if (r == VK_SUCCESS) continue;
+        if (!stuck) { if (s->serial == told || (g_ck_rec > 1 && tests++ >= 2)) return; stuck = s; told = s->serial; printf("nvn_vk_stuck: a wait for the GPU lasts over %s; submissions in flight that are not finished, the oldest first (the GPU is in the first one):\n", g_ck_rec > 1 ? "0 s (SB_VK_CHECKPOINTS=2: self-test, the GPU is fine)" : "0.5 s"); }
+        printf("  submission %llu: %s, %u draw / dispatch records (markers %u..%u)\n", (unsigned long long)s->serial, r == VK_NOT_READY ? "NOT finished" : vk_result_name(r), (s->ck1 - s->ck0 + 1) / 2, s->ck0 + 1, s->ck1);
+    }
+    if (!stuck) return;
+    uint32_t n = 0;
+    for (uint32_t m = stuck->ck0 + 1; m - 1 != stuck->ck1 && n < 400; m++)
+        if (g_ckn - m >= CK_N || g_ck[(m - 1) % CK_N].kind != 2) { ckpt_print("in the first unfinished submission", m); n++; }
+    if (n == 400) printf("  (400 lines shown; SB_VK_SPLIT=1 makes about one submission per pass)\n");
+    fflush(stdout);
 }
 static void ckpt_dump(void) {
     if (!g_ck_on || !vkGetQueueCheckpointDataNV_) return;
@@ -2196,7 +2256,7 @@ static int pass_begin(void) {
     uint8_t clayout[8] = {0}, dlayout = 0;
     int w = 0, h = 0, samples = 1, has_depth = 0;
     if (R.in_pass) return 1;
-    if (g_split < 0) { const char *e = getenv("SB_VK_SPLIT"); g_split = e ? atoi(e) : VK_SPLIT_DEFAULT; g_split_dense = !e && !g_split; }
+    if (g_split < 0) { const char *e = getenv("SB_VK_SPLIT"); g_split = e ? atoi(e) : D.intel_old ? 20 : VK_SPLIT_DEFAULT; g_split_dense = !e && !g_split; }      /* old Intel Windows (Witch Time issue 327): split submissions between passes */
     if (g_split > 0 && R.recording && g_cmd_draws >= g_split) { cmd_submit(NULL, NULL); g_splits++; }      /* round 16: the GPU starts on what is recorded so far (a pass has just ended: nothing is cut in two) */
     cmd_begin();
     R.pass_rs = 0;
@@ -3806,10 +3866,14 @@ static LONG64 g_gc_calls, g_gc_draws, g_gc_fallback, g_gr_calls, g_gr_noext;
 static int gpucount_on(void) {
     if (g_gpucount < 0) {
         const char *e = getenv("SB_VK_GPUCOUNT");
-        int want = e ? atoi(e) : GPUCOUNT_DEFAULT;
+        /* [Witch Time issue 55] Intel Windows igvk64.dll below 101.5000 (e.g. UHD 620 101.2127) hangs the GPU in
+         * vkCmdDrawIndexedIndirectCount when battle frames batch many GPU-counted indirect draws.
+         * [Witch Time issue 332] Current drivers on integrated GPUs (UHD 11th gen 8086:9a78, 101.7092) lost the device about 2 s
+         * into the scene after the first fight; of the old-driver switches only GPUCOUNT=0 stopped it. */
+        int want = e && e[0] ? atoi(e) : (D.intel_old || D.intel_igpu ? 0 : GPUCOUNT_DEFAULT);
         g_gpucount = want == 1 && vkCmdDrawIndexedIndirectCount_ && vkCmdDrawIndirectCount_ && D.f2.features.drawIndirectFirstInstance;
         if (want && !g_gpucount && D.f2.features.drawIndirectFirstInstance && gce_init()) g_gpucount = 2;      /* no drawIndirectCount (MoltenVK), or SB_VK_GPUCOUNT=2 */
-        printf("nvn_vk: indirect draws whose count or records compute wrote: %s\n", g_gpucount == 2 ? "records read by the GPU (vkCmdDraw(Indexed)Indirect), a count applied by a compute pass before the command buffer (no drawIndirectCount, or SB_VK_GPUCOUNT=2)" : g_gpucount ? "read by the GPU (vkCmdDraw(Indexed)Indirect(Count))" : !want ? "read on the CPU (SB_VK_GPUCOUNT=0)" : "read on the CPU (the device lacks drawIndirectCount and what its stand-in needs: drawIndirectFirstInstance, VK_KHR_push_descriptor)");
+        printf("nvn_vk: indirect draws whose count or records compute wrote: %s\n", g_gpucount == 2 ? "records read by the GPU (vkCmdDraw(Indexed)Indirect), a count applied by a compute pass before the command buffer (no drawIndirectCount, or SB_VK_GPUCOUNT=2)" : g_gpucount ? "read by the GPU (vkCmdDraw(Indexed)Indirect(Count))" : !want ? (e && e[0] ? "read on the CPU (SB_VK_GPUCOUNT=0)" : D.intel_old ? "read on the CPU (Intel Windows driver below 101.5000, Witch Time issue 55; SB_VK_GPUCOUNT=1 enables it)" : "read on the CPU (Intel integrated Windows driver, Witch Time issue 332; SB_VK_GPUCOUNT=1 enables it)") : "read on the CPU (the device lacks drawIndirectCount and what its stand-in needs: drawIndirectFirstInstance, VK_KHR_push_descriptor)");
     }
     return g_gpucount;
 }
@@ -4464,6 +4528,8 @@ static void compute_pipe_make(VStage *v) {         /* any thread */
         VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         ci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO; ci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; ci.stage.module = v->mod; ci.stage.pName = "main"; ci.layout = v->cl;
         VkPipeline cp = NULL;
+        /* [Witch Time issue 368] an Intel driver faults in here on one stage: the last of these lines before a HOST EXCEPTION names it */
+        printf("nvn_vk: compute stage %u (variant %016llx, %d bytes): pipeline asked of the driver\n", v->id, (unsigned long long)v->h, v->code_len); fflush(stdout);
         VkResult r = vkCreateComputePipelines(V.device, g_pcache, 1, &ci, NULL, &cp);
         if (r != VK_SUCCESS) vkd_fail("vkCreateComputePipelines (compute stage %u): %s", v->id, vk_result_name(r));
         v->cp = cp;
@@ -6108,7 +6174,7 @@ static void vk_sync_wait(void *arg) {
         Slot *s = &R.slot[i];
         if (!s->pending || s->serial != want) continue;
         LONG64 tw0 = tk();
-        VkResult r = vkWaitForFences(V.device, 1, &s->fence, VK_TRUE, j->timeout);
+        VkResult r = ck_wait(s, j->timeout);
         if (g_tl_t0 && j->timeout && !j->flags) { LONG64 now = tk(); g_tl_sum[3]++; g_tl_sum[4] += now - tw0; g_tl_sum[5] += now - g_tl_t0; }
         if (r == VK_SUCCESS) { slot_wait(s); j->result = 1; cb_poll(); }      /* [Recomps#1] slot_wait: older slots and counter reports land first */ else j->result = r == VK_TIMEOUT ? 2 : 3;
         return;
