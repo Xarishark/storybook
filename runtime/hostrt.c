@@ -508,6 +508,9 @@ void guest_unimpl(uint64_t pc, uint32_t insn, const char *what) {
 }
 void guest_svc(Ctx *c, uint32_t number) { (void)c; guest_trap("svc (direct kernel call)", number); }
 
+/* [Witch Time issue 368] a fault on a thread inside a guarded call (nvn_vk_m4.c cpf_hook) goes back to that call: the hook does not
+ * return when it takes the fault; otherwise the crash report goes on */
+void (*host_fault_hook)(unsigned long code, const char *what);
 #ifndef _WIN32
 #include <execinfo.h>
 #include <signal.h>
@@ -584,6 +587,11 @@ static void stacks_signal(int sig) {
     if (d) closedir(d);
 }
 #endif
+static void segv_signal(int sig, siginfo_t *si, void *uc) {    /* [Witch Time issue 368] SIGSEGV: a guarded driver call takes it first (no SA_RESETHAND so a caught fault keeps the handler) */
+    if (host_fault_hook) { char d[96]; snprintf(d, sizeof d, "signal %d at address %p", sig, si->si_addr); host_fault_hook((unsigned long)sig, d); }
+    signal(sig, SIG_DFL);                             /* SA_RESETHAND's effect, for the crash report */
+    crash_signal(sig, si, uc);
+}
 static void install_crash_handler(void) {
 #ifdef __linux__
     signal(SIGUSR1, stacks_signal);
@@ -594,11 +602,14 @@ static void install_crash_handler(void) {
     sigaltstack(&ss, NULL);
     struct sigaction sa = { .sa_sigaction = crash_signal, .sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND };
     sigemptyset(&sa.sa_mask);
-    for (int sig = 0, sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT }; sig < 5; sig++) sigaction(sigs[sig], &sa, NULL);
+    for (int sig = 0, sigs[] = { SIGBUS, SIGILL, SIGFPE, SIGABRT }; sig < 4; sig++) sigaction(sigs[sig], &sa, NULL);
+    sa.sa_sigaction = segv_signal; sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+    sigaction(SIGSEGV, &sa, NULL);
 }
 #else
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     EXCEPTION_RECORD *er = ep->ExceptionRecord;
+    if (host_fault_hook) { char d[96]; snprintf(d, sizeof d, "exception 0x%08lx at %p", er->ExceptionCode, er->ExceptionAddress); host_fault_hook(er->ExceptionCode, d); }
     printf("\nHOST EXCEPTION 0x%08lx at host address %p\n", er->ExceptionCode, er->ExceptionAddress);
     if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
         printf("  %s address 0x%llx\n", er->ExceptionInformation[0] == 1 ? "writing" : "reading",

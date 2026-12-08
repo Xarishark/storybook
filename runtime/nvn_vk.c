@@ -142,11 +142,12 @@ static int g_vk_missing_warn = -1;
 
 static const char *vk_result_name(VkResult r) {
     static char buf[32];
-    switch (r) {
+    switch ((int)r) {                              /* int: -368 (cpf_make) is not a VkResult */
     case VK_SUCCESS: return "VK_SUCCESS"; case VK_NOT_READY: return "VK_NOT_READY"; case VK_TIMEOUT: return "VK_TIMEOUT"; case VK_INCOMPLETE: return "VK_INCOMPLETE";
     case VK_SUBOPTIMAL_KHR: return "VK_SUBOPTIMAL_KHR"; case VK_ERROR_OUT_OF_DATE_KHR: return "VK_ERROR_OUT_OF_DATE_KHR"; case VK_ERROR_SURFACE_LOST_KHR: return "VK_ERROR_SURFACE_LOST_KHR";
     case -1: return "VK_ERROR_OUT_OF_HOST_MEMORY"; case -2: return "VK_ERROR_OUT_OF_DEVICE_MEMORY"; case -3: return "VK_ERROR_INITIALIZATION_FAILED"; case -4: return "VK_ERROR_DEVICE_LOST";
     case -6: return "VK_ERROR_LAYER_NOT_PRESENT"; case -7: return "VK_ERROR_EXTENSION_NOT_PRESENT"; case -8: return "VK_ERROR_FEATURE_NOT_PRESENT"; case -9: return "VK_ERROR_INCOMPATIBLE_DRIVER";
+    case -368: return "a fault inside the driver, in this run or an earlier one (Witch Time issue 368, nvn_vk_m4.c cpf_make)";
     }
     snprintf(buf, sizeof buf, "VkResult %d", (int)r);
     return buf;
