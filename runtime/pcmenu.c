@@ -96,7 +96,7 @@ static const Row k_rows[] = {
      {"stereo", "surround"}, {"Stereo", "Surround (5.1)"}, 0, 0},
     {"volume", "Volume", "The game's loudness. 100 % is the game's own level; above it the loudest passages can distort.", NULL, "100", A_LIVE, 0,
      {"0", "25", "50", "75", "100", "125", "150", "175", "200"}, {"Muted", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "175 %", "200 %"}, 0, 0},
-    {"resolution_scale", "Internal resolution", "The height the game renders at: 900p (1600 \xC3\x97 900) is its own, 2160p is 4K. Applies when this panel closes. The first time away from 900p the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
+    {"resolution_scale", "Internal resolution", "The picture's height: 900p (1600 \xC3\x97 900) is its own, 2160p is 4K; above 900p, Upscaling's quality modes draw a smaller scene. Applies when this panel closes. The first time away from 900p the game may stop a while for its shaders.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
      {"360p", "450p", "540p", "675p", "720p", "900p", "1080p", "1440p", "1800p", "2160p", "2700p"}, 0, 0},
     {"upscaler", "Upscaling", "Experimental. Native AA smooths edges over frames; Quality to Ultra Performance upscale a smaller scene. DLSS (Windows, Linux), FSR 4 and XeSS (Windows) need Get DLSS / Get FSR 4 / Get XeSS in the launcher's Upscaling settings, else FSR 3.1 runs. Applies when this panel closes.", "SB_UPSCALER", "off", A_SCALE, 0,

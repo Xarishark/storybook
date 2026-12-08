@@ -111,7 +111,7 @@ const std::vector<SettingDef>& setting_defs()
 			{{"0", "Muted"}, {"25", "25 %"}, {"50", "50 %"}, {"75", "75 %"}, {"100", "100 %"}, {"125", "125 %"}, {"150", "150 %"}, {"175", "175 %"}, {"200", "200 %"}}, 0, "100"},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
 		{"sounds", "Launcher sounds", "Soft ticks as you move through these pages", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
-		{"resolution_scale", "Internal resolution", "The height the game renders at; 900p is its own, 2160p is 4K",
+		{"resolution_scale", "Internal resolution", "The picture's height; 900p is its own, 2160p is 4K",
 			{{"0.4", "360p"}, {"0.5", "450p"}, {"0.6", "540p"}, {"0.75", "675p"}, {"0.8", "720p"}, {"1.0", "900p"}, {"1.2", "1080p"}, {"1.6", "1440p"}, {"2.0", "1800p"}, {"2.4", "2160p"}, {"3.0", "2700p"}},
 			1, "1.0"},
 		{"hdr", "HDR", "Auto follows the desktop's HDR; highlights go above white", {{"auto", "Auto"}, {"off", "Off"}, {"on", "On"}}, 1},
