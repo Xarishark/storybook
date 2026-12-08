@@ -41,7 +41,8 @@ typedef struct {
     int uses_smem;
     int uses_fcs, uses_tf;                    /* MxIn.screen_scale: gl_FragCoord.xy was scaled / a texelFetch was mapped */
     int uses_sg;                              /* [storybook] Vulkan: KHR subgroup functions (SHFL, VOTE, lane masks) */
-    int nbar;                                 /* [issue 163] compute: BAR sites that leave the dispatcher (see MXOP_BAR) */
+    int nbar, bar_cond;                       /* [issue 163] compute: BAR sites that leave the dispatcher (see MXOP_BAR); bar_cond: one is predicated */
+    uint8_t *bar_lead;                        /* [issue 251] compute: block starting right after a BAR (barrier emitted before it when seq) */
     int has_back, seq;                        /* [issue 92] a jump to an earlier word; seq: a stage with none that runs its blocks in order (see the blocks in mx_translate) */
     unsigned *be_t, *be_s; int nbe, capbe;    /* [issue 257] the jumps back: target and source word (analyze) */
     unsigned *r_lo, *r_hi; int loops, nreg, rnext, *rstk, rtop;      /* [issue 257] loops: a stage WITH jumps back that runs in order: each stretch of blocks a jump back covers is a for (;;) (loop_regions); rstk: the ones open now */
@@ -1361,7 +1362,11 @@ static void insn(Mx *e, unsigned pc, uint64_t i) {
          * the barrier itself stands in a loop of a fixed count around it (the header in mx_translate), a thread that has exited
          * passes the remaining ones idle.
          * shortcut: a stage that also steps back keeps the old text (a BAR in a loop has no fixed count), 3 of the game's 15; give those a count when one hangs. */
-        if (e->nbar && !e->has_back) { unsigned nx = pc + 1; if ((nx & 3) == 0) nx++; emit(e, "{ mx_bar = true; pc = %uu; continue; }", nx); }
+        /* [issue 251] when the stage runs in order (e->seq), BAR simply ends its block and advances pc to nx; the barrier itself
+         * stands at top level right before block nx (workgroup-uniform for every thread, including exited ones with pc == 0u),
+         * avoiding the for (mx_b = 0..nbar) unrolling of the switch dispatcher (WT's particle builder: 256 VGPRs, 200+ spills). */
+        if (e->seq) { unsigned nx = pc + 1; if ((nx & 3) == 0) nx++; emit(e, "{ pc = %uu; continue; }", nx); }
+        else if (e->nbar && !e->has_back) { unsigned nx = pc + 1; if ((nx & 3) == 0) nx++; emit(e, "{ mx_bar = true; pc = %uu; continue; }", nx); }
         else emit(e, "memoryBarrierShared(); memoryBarrierBuffer(); barrier();");
         break;
     }
@@ -1788,7 +1793,8 @@ static void analyze(Mx *e) {
             }
             if (op == MXOP_BAR && e->in->stage == MX_COMPUTE && e->in->target == 1) {      /* [issue 163] the thread resumes at a case of its own */
                 unsigned nx = pc + 1; if ((nx & 3) == 0) nx++;
-                if (nx < e->words) { e->leader[nx] = 1; e->any_jump = 1; e->nbar++; }
+                if (!always) e->bar_cond = 1;
+                if (nx < e->words) { e->leader[nx] = 1; e->bar_lead[nx] = 1; e->any_jump = 1; e->nbar++; }
                 continue;
             }
             if (op == MXOP_EXIT) { if (always && ft == 15) break; continue; }
@@ -1862,7 +1868,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
     if (in->code_len < hdr + 0x10 || !in->code) { snprintf(out->why, sizeof out->why, "no code"); strcpy(out->op, "no code"); free(e); return 0; }
     e->base = in->code + hdr;
     e->words = (unsigned)(in->code_len - hdr) / 8;
-    e->reach = calloc(e->words + 8, 1); e->leader = calloc(e->words + 8, 1); e->qlead = calloc(e->words + 8, 1);
+    e->reach = calloc(e->words + 8, 1); e->leader = calloc(e->words + 8, 1); e->qlead = calloc(e->words + 8, 1); e->bar_lead = calloc(e->words + 8, 1);
     e->jt = calloc(e->words + 8, sizeof *e->jt); e->stk_of = calloc(e->words + 8, sizeof *e->stk_of);
     if (in->stage == MX_COMPUTE) {
         e->lmem_words = in->lmem_bytes > 65536 ? 16384 : (in->lmem_bytes + 3) / 4;
@@ -1921,16 +1927,47 @@ int mx_translate(const MxIn *in, MxOut *out) {
      * [issue 100] And a long chain with no shuffle: the gold cracks' 16-step parallax march (#7760 and its variants, 31 blocks) cost an
      * RX 9070 XT 0.59 ns a fragment that way, 0.06 like this. Shorter stages stay: all 1,644 of them in order gave no clear gain outside
      * this family, and a wrong quad read could then be anywhere in the game. */
-    int chain = 0, shfl = 0, vote = 0;
+    int chain = 0, shfl = 0, vote = 0, gstore = 0;
     for (unsigned pc = 1; pc < e->words && !e->fail; pc++) {
         if (!e->reach[pc]) continue;
         chain += e->leader[pc];
         if ((pc & 3) == 0) continue;
-        int op = decode(MXW(pc));
+        uint64_t iw = MXW(pc);
+        if (MXB(iw, 16, 3) == 7 && MXB(iw, 19, 1)) continue;      /* @!PT: never executed */
+        int op = decode(iw);
         if (op == MXOP_SHFL) shfl = 1;
         else if (op == MXOP_VOTE) vote = 1;
+        else if (op == MXOP_STG || op == MXOP_ATOM || op == MXOP_RED) gstore = 1;
     }
-    e->seq = e->any_jump && !e->has_back && (in->stage == MX_VERTEX || (in->stage == MX_FRAGMENT && in->target == 1 && (chain >= 16 || (mx_quadtest() & 4))));      /* [Hotel Luigi #131] bit 4: every such stage in order */
+    if (in->track_writes && gstore && !e->fail) {      /* [issue 251] the write mask collected in mx_wml goes out once, at the end */
+        size_t el = strlen(e->exitcode);
+        snprintf(e->exitcode + el, sizeof e->exitcode - el, "mx_wm_flush(); ");
+    }
+    /* [issue 251] Non-looping Vulkan compute stages (including BAR stages where no jump crosses a barrier and no BAR is
+     * predicated) run their blocks in order, with each barrier() at top level right before its resume block. SB_MX_CSSEQ=0
+     * keeps the dispatcher (and the issue 163 for-loop around it). */
+    int cs_seq = 0;
+    {
+        const char *e_cs = getenv("SB_MX_CSSEQ");
+        int cs_seq_on = !(e_cs && !atoi(e_cs));
+        if (cs_seq_on && in->stage == MX_COMPUTE && in->target == 1 && e->any_jump && !e->has_back && !e->bar_cond && !e->fail) {
+            cs_seq = 1;
+            if (e->nbar) {
+                for (unsigned pc = 1; pc < e->words && cs_seq; pc++) {
+                    if (!e->reach[pc] || (pc & 3) == 0) continue;
+                    uint64_t iw = MXW(pc);
+                    if (MXB(iw, 16, 3) == 7 && MXB(iw, 19, 1)) continue;
+                    int op = decode(iw);
+                    if (op == MXOP_BRX) { cs_seq = 0; break; }
+                    unsigned tgt = 0;
+                    if (op == MXOP_BRA) { int off = (int)(MXB(iw, 20, 24) << 8) >> 8; tgt = (unsigned)((int)pc + 1 + off / 8); if ((tgt & 3) == 0) tgt++; }
+                    else if (op == MXOP_SYNC || op == MXOP_BRK || op == MXOP_CONT) tgt = e->jt[pc];
+                    if (tgt > pc && tgt < e->words) for (unsigned b = pc + 1; b < tgt; b++) if (e->bar_lead[b]) { cs_seq = 0; break; }
+                }
+            }
+        }
+    }
+    e->seq = e->any_jump && !e->has_back && (in->stage == MX_VERTEX || cs_seq || (in->stage == MX_FRAGMENT && in->target == 1 && (chain >= 16 || (mx_quadtest() & 4))));      /* [Hotel Luigi #131] bit 4: every such stage in order */
     /* [issue 257] Fragment stages WITH jumps back run in order too (each looped stretch is a for (;;)), including stages
      * with quad SHFLs as long as NO SHFL or VOTE lies inside any loop stretch: the quad snapshots run between top-level
      * blocks (where all four lanes of every quad reconverge, as in issue 107), while the loops themselves run per-lane
@@ -1961,6 +1998,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
             if (!e->seq) emit(e, "case %uu:\n", pc);
             else {
                 if (e->blocks) emit(e, " pc = %uu; } while (false);\n", pc);
+                if (e->bar_lead[pc]) emit(e, " memoryBarrierShared(); memoryBarrierBuffer(); barrier();\n");
                 if (e->loops) {                     /* [issue 257] the stretch before this block ends here; one starts here */
                     while (e->rtop && pc >= e->r_hi[e->rstk[e->rtop - 1]]) loop_close(e);
                     while (e->rnext < e->nreg && pc == e->r_lo[e->rnext]) { emit(e, " for (;;) {\n"); e->rstk[e->rtop++] = e->rnext++; }
@@ -2006,6 +2044,11 @@ int mx_translate(const MxIn *in, MxOut *out) {
         if (e->uses_layer_out || e->uses_vp_out) emit(&h, "#extension GL_ARB_shader_viewport_layer_array : require\n");
         if (vk && e->uses_sg) emit(&h, "#extension GL_KHR_shader_subgroup_basic : require\n#extension GL_KHR_shader_subgroup_ballot : require\n#extension GL_KHR_shader_subgroup_shuffle : require\n");
         if (vk && e->uses_quad && !e->seq) emit(&h, "#extension GL_KHR_shader_subgroup_basic : require\n#extension GL_KHR_shader_subgroup_vote : require\n#extension GL_KHR_shader_subgroup_arithmetic : require\n");
+        int wm_sg = vk && in->stage == MX_COMPUTE && e->uses_gstore && in->track_writes && !in->no_wave;
+        if (wm_sg) {
+            if (!e->uses_sg) emit(&h, "#extension GL_KHR_shader_subgroup_basic : require\n");
+            emit(&h, "#extension GL_KHR_shader_subgroup_arithmetic : require\n");
+        }
         emit(&h, "%s", k_prelude);
         if (e->uses_quad) {                      /* [issue 66] the values of the three other lanes of this quad (x across, y down, z diagonal). Derivatives, not subgroup
                                                   * quad swaps (green on an RX 6700 XT, issue 54): 16-bit halves as floats, so the differences are exact for any bits.
@@ -2114,7 +2157,14 @@ int mx_translate(const MxIn *in, MxOut *out) {
         }
         if (e->uses_lmem) emit(&h, "uint lmem[%u];\n", e->lmem_words);
         for (unsigned k = 0; k < 16; k++) if (e->ssbos >> k & 1) emit(&h, "layout(std430, %sbinding = %u) %sbuffer SB%u { uint s%u[]; };\n", set0, in->ssbo_base + k, e->uses_gstore ? "" : "readonly ", k, k);
-        if (e->uses_gstore && in->track_writes) emit(&h, "layout(std430, %sbinding = %u) buffer WM { uint mx_wm; };\n", set0, in->wmask_binding);
+        if (e->uses_gstore && in->track_writes) {      /* [issue 251] bits collected in mx_wml, one atomic per subgroup (or lane) at the end */
+            emit(&h, "layout(std430, %sbinding = %u) buffer WM { uint mx_wm; };\n", set0, in->wmask_binding);
+            emit(&h, "uint mx_wml = 0u;\n");
+            if (wm_sg) emit(&h, "void mx_wm_flush() { uint w = subgroupOr(mx_wml); if (w != 0u && subgroupElect() && (mx_wm & w) != w) atomicOr(mx_wm, w); }\n");
+            else emit(&h, "void mx_wm_flush() { if (mx_wml != 0u && (mx_wm & mx_wml) != mx_wml) atomicOr(mx_wm, mx_wml); }\n");
+        } else if (in->track_writes && gstore) {
+            emit(&h, "void mx_wm_flush() {}\n");
+        }
         if (e->uses_gmem) {
             emit(&h, "uint mx_ldg(uint ad) { uint o = (ad & 0x07ffffffu) >> 2; switch (ad >> 27) {\n");
             for (unsigned k = 0; k < 16; k++) if (e->ssbos >> k & 1) emit(&h, " case %uu: return s%u[o];\n", k + 1, k);
@@ -2123,7 +2173,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
         }
         if (e->uses_gstore) {
             emit(&h, "void mx_stg(uint ad, uint v) { uint o = (ad & 0x07ffffffu) >> 2; switch (ad >> 27) {\n");
-            for (unsigned k = 0; k < 16; k++) if (e->ssbos >> k & 1) emit(&h, " case %uu: s%u[o] = v;%s break;\n", k + 1, k, in->track_writes ? S(e, " atomicOr(mx_wm, %uu);", 1u << k) : "");
+            for (unsigned k = 0; k < 16; k++) if (e->ssbos >> k & 1) emit(&h, " case %uu: s%u[o] = v;%s break;\n", k + 1, k, in->track_writes ? S(e, " mx_wml |= %uu;", 1u << k) : "");
             emit(&h, " } }\n");
         }
         for (unsigned bit = 0; bit < 33; bit++) {               /* [storybook] global atomics: one function per op and class, the atomic on the block itself */
@@ -2135,7 +2185,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
             emit(&h, "uint mx_atom%u_%u(uint ad, uint v) { uint o = (ad & 0x07ffffffu) >> 2; switch (ad >> 27) {\n", cls, aop);
             for (unsigned k = 0; k < 16; k++) {
                 if (!(e->ssbos >> k & 1)) continue;
-                const char *wm = in->track_writes ? S(e, " atomicOr(mx_wm, %uu);", 1u << k) : "";
+                const char *wm = in->track_writes ? S(e, " mx_wml |= %uu;", 1u << k) : "";
                 if (dfn) emit(&h, " case %uu: {%s return %s(s%u[o], v); }\n", k + 1, wm, dfn, k);
                 else emit(&h, " case %uu: {%s uint ov = s%u[o]; for (;;) { uint nv = %s, r = atomicCompSwap(s%u[o], ov, nv); if (r == ov) return ov; ov = r; } }\n", k + 1, wm, k, expr, k);
             }
@@ -2185,7 +2235,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
             }
             emit(&h, "  switch (pc) {\n");
         }
-        else if (e->nbar && !e->has_back)         /* [issue 163] see MXOP_BAR */
+        else if (!e->seq && e->nbar && !e->has_back)         /* [issue 163] see MXOP_BAR */
             emit(&h, " uint pc = 1u; bool mx_bar = false;\n for (uint mx_b = 0u; mx_b <= %uu; mx_b++) {\n  if (mx_b != 0u) { memoryBarrierShared(); memoryBarrierBuffer(); barrier(); }\n  mx_bar = false;\n  while (pc != 0u && !mx_bar) { switch (pc) {\n", (unsigned)e->nbar);
         else if (e->any_jump) emit(&h, e->seq ? " uint pc = 1u;\n" : " uint pc = 1u;\n while (pc != 0u) { switch (pc) {\n");
         size_t need = h.len + e->len + strlen(e->exitcode) + 512 + 64 * (size_t)(open_loops + 1);
@@ -2228,7 +2278,7 @@ int mx_translate(const MxIn *in, MxOut *out) {
     out->insns = e->insns; out->blocks = e->blocks; out->uses_alpha = e->uses_alpha;
     out->nsmp = e->nsmp; memcpy(out->smp, e->smp, sizeof out->smp);
 done:
-    free(e->s); free(e->reach); free(e->leader); free(e->qlead); free(e->jt); free(e->stk_of); free(e->stks); free(e->be_t); free(e->be_s); free(e->rstk);
+    free(e->s); free(e->reach); free(e->leader); free(e->qlead); free(e->bar_lead); free(e->jt); free(e->stk_of); free(e->stks); free(e->be_t); free(e->be_s); free(e->rstk);
     free(e);
     return res != NULL;
 }
