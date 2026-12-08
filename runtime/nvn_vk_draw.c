@@ -50,7 +50,7 @@ static struct {
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl;
     VkPhysicalDeviceFaultFeaturesEXT fault;        /* [issue 140] fault_dump */
     struct { VkStructureType sType; void *pNext; VkBool32 f[15]; } port;      /* [storybook] VkPhysicalDevicePortabilitySubsetFeaturesKHR (vulkan_beta.h), macOS */
-    const char *exts[24]; uint32_t next;
+    const char *exts[40]; uint32_t next;
     int has_vids, has_cbc, has_pv, has_iu8, has_plr, has_vad, has_push, has_eds3, has_fault, debug;
     int has_gpl, ext_gpl, ext_so, has_budget;
     int use_rp;                                    /* [issue 55] VkRenderPass / VkFramebuffer instead of dynamic rendering (Intel Windows < 101.5000; SB_VK_RENDERPASS=0/1) */
@@ -75,6 +75,7 @@ static int vk_gpl_mode(void) { static int m = -1; if (m < 0) { const char *e = g
 /* ---------------------------------------------------------------- device features */
 static void dlss_device_exts(const VkExtensionProperties *dext, uint32_t ndext);      /* nvn_vk_dlss.c */
 static void **fsr4_device_exts(const VkExtensionProperties *dext, uint32_t ndext, void **tail);      /* nvn_vk_fsr4.c */
+static void **xess_device_exts(const VkExtensionProperties *dext, uint32_t ndext, void **tail);      /* nvn_vk_xess.c */
 static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties *dext, uint32_t ndext) {
     void **tail;
     vkGetPhysicalDeviceFeatures2 = vk_sym("vkGetPhysicalDeviceFeatures2");
@@ -137,6 +138,7 @@ static void vkd_device_info(VkDeviceCreateInfo *di, const VkExtensionProperties 
     }
     dlss_device_exts(dext, ndext);                 /* [storybook] Witch-Time issue 190 (nvn_vk_dlss.c) */
     tail = fsr4_device_exts(dext, ndext, tail);    /* [storybook] FSR 4 (nvn_vk_fsr4.c) */
+    tail = xess_device_exts(dext, ndext, tail);    /* [storybook] XeSS (nvn_vk_xess.c) */
     if (has_name(dext, ndext, "VK_EXT_memory_budget")) { D.has_budget = 1; D.exts[D.next++] = "VK_EXT_memory_budget"; }      /* [issue 153] vmem_report */
     if (has_name(dext, ndext, "VK_KHR_push_descriptor") && !(getenv("SB_VK_PUSH") && !atoi(getenv("SB_VK_PUSH")))) { D.has_push = 1; D.exts[D.next++] = "VK_KHR_push_descriptor"; }
     vkGetPhysicalDeviceFeatures2(V.gpu, &D.f2);                    /* every supported feature of these structures is enabled */
@@ -958,7 +960,7 @@ static LONG64 g_rs_bytes;                          /* PR #8 review: device memor
  * The upscaler mode is latched here with both scales, so a change applies with rs_apply (the PC panel's A_SCALE rows). */
 static float g_rs_r = -1.0f;                        /* render scale: rs_scale() / FSR's ratio, never below 1.0 (fs5548 and fs1693 store kept
                                                        images at the game's pixels: a raster smaller than the game's leaves texels out) */
-static int g_rs_mode;                               /* gfx_options()->upscaler as latched: 0 off, 1 FSR native, 2 .. 5 quality .. ultra performance; 6 .. 10 DLSS, 11 .. 15 FSR 4 in the same order */
+static int g_rs_mode;                               /* gfx_options()->upscaler as latched: 0 off, 1 FSR native, 2 .. 5 quality .. ultra performance; 6 .. 10 DLSS, 11 .. 15 FSR 4, 16 .. 20 XeSS in the same order */
 static float fsr_ratio(int mode);                   /* nvn_vk_fsr.c */
 static float rs_scale(void) {
     if (g_rs < 0) {
@@ -1479,7 +1481,10 @@ static VTex *vt_get2(Tex *t, int sync) {
         else ci.imageType = vt->is3d ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
         if (rs_wants(t, vt, vt->w, vt->h, f.kind)) {      /* track O: a screen-class target */
             int gw = vt->w, gh = vt->h, lv = 1;
-            vt->post = (gw == g_rs_bw && gh == g_rs_bh) || rs_post_has(t);      /* [storybook] issue 118: the window's size (window textures, UI captures, a movie's Y plane) and the tonemap's targets */
+            /* [storybook] issue 118: the window's size (window textures, UI captures, a movie's Y plane) and the tonemap's targets.
+             * Origins draws its scene at the window's 1600x900 too: its HDR colour (fsr_hdr's formats) and depth are of the scene's
+             * scale unless the image is a window texture, or an upscaler mode would draw nothing smaller (Moon River issue 42) */
+            vt->post = (gw == g_rs_bw && gh == g_rs_bh && (wintex_is(t) || !(vt->fmt == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || vt->fmt == VK_FORMAT_R16G16B16A16_SFLOAT || (vt->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)))) || rs_post_has(t);
             rs_size(gw, gh, vt->post, &vt->w, &vt->h);
             vt->rs = 1; vt->sx = (float)vt->w / (float)gw; vt->sy = (float)vt->h / (float)gh;
             while ((vt->w >> lv) || (vt->h >> lv)) lv++;
@@ -2209,7 +2214,14 @@ static int pass_begin(void) {
         R.depth.tex->gpu_written = 1; vt->attach_gen = g_attach_gen;
         if (vt->aspect == VK_IMAGE_ASPECT_COLOR_BIT) nvn_vk_missing("a colour format bound as depth target");
         else if (RS_ON && rs_ui_native() && vt->rs && !R.pass_rs && w && (lvl_(vt->w, target_level(&R.depth)) != w || lvl_(vt->h, target_level(&R.depth)) != h)) g_rs_mixed++;      /* session 9 (SB_VK_UI_NATIVE): an unscaled colour target with a scaled depth target: the pass runs WITHOUT depth (counted, reported at exit); PR #8 review: != (not <), above 1.0 the scaled depth is LARGER than the colour */
-        else {
+        else if (rs_render_scale() != rs_scale() && w && vt->rs && !vt->post && R.ncol && R.col[0].tex && !R.col[0].tex->dead && R.col[0].tex->vk && ((VTex *)R.col[0].tex->vk)->post &&
+                 (lvl_(vt->w, target_level(&R.depth)) < w || lvl_(vt->h, target_level(&R.depth)) < h)) {
+            /* [storybook] an upscaler scales and the game draws into the picture (the window texture, after the tonemap) with the
+             * scene's smaller depth still bound: with it the pass was cut to the depth's area (Hotel Luigi issue 119: a button
+             * prompt right of and below it was gone). The pass runs WITHOUT depth.
+             * shortcut: a draw that does test depth there is no longer hidden by the scene; give such a pass a depth image of the picture's size if one shows up */
+            if (g_rs_twoscale++ == 0) printf("nvn_vk_scale: a pass into the picture (%dx%d) has the scene's smaller depth bound (%dx%d): drawn without depth\n", w, h, lvl_(vt->w, target_level(&R.depth)), lvl_(vt->h, target_level(&R.depth)));
+        } else {
             vt_layout(vt, vt->feedback ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
             da.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO; da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             da.imageView = target_view(&R.depth, vt); da.imageLayout = vt->layout;
@@ -2464,6 +2476,7 @@ static uint32_t stage_fnv(Stage *st) {
     return st->code_fnv;
 }
 static int g_filter_draw;
+static int g_fsr_jit_draw; static float g_fsr_jit[2];      /* this draw is of the 3D scene while the upscaler runs: its viewport is moved by the frame's jitter, in image pixels (nvn_vk_fsr.c fsr_draw, fsr_present) */
 /* #257: nvn_front_handle for the handle bound at a unit, with the pools set now. The answer is kept while the pools and
  * the handle stay as they were (nvn_front_pool_gen): a bind asks, and the draws that follow, most of which bind nothing
  * new, read it here. Asking the pools for every sampler of every draw (a ride: 17,000 a frame, each entry out of the
@@ -2663,6 +2676,7 @@ static void set_dynamic_state(void) {
     if (sx > R.pass_w) sx = R.pass_w; if (sy > R.pass_h) sy = R.pass_h;
     if (sw > R.pass_w - sx) sw = R.pass_w - sx; if (sh > R.pass_h - sy) sh = R.pass_h - sy;
     n.sc.offset.x = sx; n.sc.offset.y = sy; n.sc.extent.width = (uint32_t)(sw > 0 ? sw : 0); n.sc.extent.height = (uint32_t)(sh > 0 ? sh : 0);
+    if (g_fsr_jit_draw) { n.vp.x += g_fsr_jit[0]; n.vp.y += g_fsr_jit[1]; }      /* the same as a jittered projection, with no hook in the game (Moon River issue 42) */
     if (g_filter_draw) { float k = rs_xstretch(); n.vp.x -= n.vp.width * (k - 1.0f) * 0.5f; n.vp.width *= k; }      /* [storybook] the screen filter (stage_fnv) */
     if (g_movie_draw && R.pass_w > 0 && R.pass_h > 0) {      /* [storybook] the movie in a centred 16:9 box (resolve_sampler) */
         int bw = R.pass_w, bh = R.pass_h;
@@ -2690,7 +2704,7 @@ static void set_dynamic_state(void) {
       if ((g_vk_test & 64) && (d & 1)) { static LONG64 nop[8]; if (nop[op & 7]++ == 0) printf("nvn_vk: TEST: depth compare op %d in use (0 never, 1 less, 2 equal, 3 less-or-equal, 4 greater, 5 not equal, 6 greater-or-equal, 7 always), depth write %d\n", (int)op, (int)((d >> 1) & 1)); }
       n.dop = (uint32_t)op; }
     n.ste = (uint32_t)((d >> 2) & 1);
-    if (!R.depth.tex) n.dte = n.dwe = n.ste = 0;   /* [storybook] no depth/stencil attachment: the tests do nothing (Vulkan), and some drivers lose the device on them */
+    if (!R.depth.tex || (R.in_pass && !R.pass_has_depth)) n.dte = n.dwe = n.ste = 0;   /* [storybook] no depth/stencil attachment (or pass_begin left it out): the tests do nothing (Vulkan), and some drivers lose the device on them */
     {   static const uint8_t op[9] = {VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_ZERO, VK_STENCIL_OP_REPLACE, VK_STENCIL_OP_INCREMENT_AND_CLAMP, VK_STENCIL_OP_DECREMENT_AND_CLAMP, VK_STENCIL_OP_INVERT,
                                       VK_STENCIL_OP_INCREMENT_AND_WRAP, VK_STENCIL_OP_DECREMENT_AND_WRAP};
 #define SOP(sh) ((uint32_t)op[((d >> (sh)) & 15) < 9 ? ((d >> (sh)) & 15) : 1])
@@ -4652,7 +4666,7 @@ static int draw_prepare(unsigned prim) {
     PT(0);
     if (g_hdr_var && R.ncol && R.prog[1] && stage_fx(&R.prog[1]->st[1]) == FX_GRAIN && R.col[0].tex &&
         (g_hdr_tm_frame != nvn_front_frame_next() || !g_hdr_tm || R.col[0].tex->b.width >= g_hdr_tm->b.width)) { g_hdr_tm = R.col[0].tex; g_hdr_tm_frame = nvn_front_frame_next(); }      /* [storybook] HDR: hdr_tm_view; the widest of the frame (not a screen inside the scene) */
-    if (!g_dp_potential) fsr_draw(fs);             /* [storybook] issue 118: FSR before the first draw that reads the finished scene (may end the pass); not from a draw the GPU may cull (g_dp_potential) */
+    fsr_draw(fs);                                  /* [storybook] issue 118: FSR before the first draw that reads the finished scene (may end the pass); from a draw the GPU may cull (g_dp_potential) only the jitter */
     /* 1. textures (may upload, change layouts, end the pass) */
     g_ndtex = 0;
     g_movie_y = 0;
@@ -5159,6 +5173,25 @@ static void blit_tex(Tex *s, const View *sv, const int *sr, Tex *d, const View *
         return;
     }
     if (vs->samples > 1 || vd->samples > 1) { nvn_vk_missing("a scaled or depth copy of a multisample texture"); return; }
+    {   /* a 1:1 unflipped 2D copy within one format is a vkCmdCopyImage: D32_SFLOAT_S8_UINT (NVN 0x35 on AMD) has
+         * TRANSFER_SRC / DST but no BLIT_DST, where a blit is invalid (from Moon River issue 28) */
+        int slw = lvl_(vs->w, (int)b.srcSubresource.mipLevel), slh = lvl_(vs->h, (int)b.srcSubresource.mipLevel);
+        int dlw = lvl_(vd->w, (int)b.dstSubresource.mipLevel), dlh = lvl_(vd->h, (int)b.dstSubresource.mipLevel);
+        if (vs->fmt == vd->fmt && vs->bw == 1 && vs->bh == 1 &&
+            !vs->is3d && !vd->is3d && s->b.target != 0 && s->b.target != 3 && d->b.target != 0 && d->b.target != 3 &&
+            rs_sw > 0 && rs_sh > 0 && rs_sw == rs_dw && rs_sh == rs_dh &&
+            b.srcOffsets[0].x >= 0 && b.srcOffsets[0].y >= 0 && b.srcOffsets[1].x <= slw && b.srcOffsets[1].y <= slh &&
+            b.dstOffsets[0].x >= 0 && b.dstOffsets[0].y >= 0 && b.dstOffsets[1].x <= dlw && b.dstOffsets[1].y <= dlh &&
+            fmt_supported(vs->fmt, VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT)) {
+            VkImageCopy cp;
+            memset(&cp, 0, sizeof cp);
+            cp.srcSubresource = b.srcSubresource; cp.dstSubresource = b.dstSubresource;
+            cp.srcOffset = b.srcOffsets[0]; cp.dstOffset = b.dstOffsets[0];
+            cp.extent.width = (uint32_t)rs_sw; cp.extent.height = (uint32_t)rs_sh; cp.extent.depth = 1;
+            vkCmdCopyImage(R.cmd, vs->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vd->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+            return;
+        }
+    }
     /* glBlitFramebuffer with FRAMEBUFFER_SRGB off copies the stored values; vkCmdBlitImage converts between an sRGB and a
      * linear format. Same class on both sides = the same values. */
     vkCmdBlitImage(R.cmd, vs->img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vd->img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, linear && vs->aspect == VK_IMAGE_ASPECT_COLOR_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -7426,7 +7459,7 @@ static void vkd_shutdown(void) {
                (long long)g_ta_n, (double)g_ta_bytes / 1048576.0, (double)g_ta_tk * k, (double)g_ta_max_tk * k, (long long)g_late_n, (double)g_late_tk * k, (long long)g_late_fight_n, (double)g_late_fight_tk * k);
     }
     frstat_report();
-    if (g_rs_twoscale) printf("nvn_vk_scale: %lld passes had attachments of both scales (the scene's %.3f, the picture's %.3f): each drawn in the area all of them hold\n", (long long)g_rs_twoscale, (double)rs_render_scale(), (double)rs_scale());
+    if (g_rs_twoscale) printf("nvn_vk_scale: %lld passes had attachments of both scales (the scene's %.3f, the picture's %.3f): each drawn in the area all of them hold, or without the scene's depth\n", (long long)g_rs_twoscale, (double)rs_render_scale(), (double)rs_scale());
     if (RS_ON && rs_ui_native()) printf("nvn_vk_scale: SB_VK_UI_NATIVE=1: the window's textures are kept at the game's size; passes with such a colour target and a SCALED depth target (drawn without depth): %lld\n", (long long)g_rs_mixed);
     if (RS_ON && g_rs_demoted) printf("nvn_vk_scale: %lld textures kept at the game's size: storage images and the depth levels made from them (g_rs_keep)\n", (long long)g_rs_demoted);      /* [storybook] */
     if (RS_ON && g_rs_fine_draws) printf("nvn_vk_scale: %lld texture reads of the mist's draws given the scaled depth instead of the half-size one kept at the game's size (issue 126; SB_VK_MISTDEPTH=0 off)\n", (long long)g_rs_fine_draws);      /* [storybook] */

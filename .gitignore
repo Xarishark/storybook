@@ -39,4 +39,5 @@
 /libnvidia-ngx-*.so.*
 /LICENSE-NVIDIA-RTX-SDKS.txt
 /LICENSE-AMD-FSR-SDK.md
+/LICENSE-INTEL-XESS-SDK.txt
 /.*.download

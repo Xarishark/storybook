@@ -53,7 +53,7 @@ SB_ROMFS=../../targets/romfs ../storybook-game ../../targets/exefs/main.elf
 
 ## Upscaling
 
-Experimental FSR 3.1 (Native AA and Quality to Ultra Performance), and experimental DLSS (Windows and Linux) and FSR 4 (Windows), whose vendor files the launcher downloads once you accept their licence (*Settings → Upscaling*: Get DLSS, Get FSR 4), or your own DLLs.
+Experimental FSR 3.1 (Native AA and Quality to Ultra Performance), and experimental DLSS (Windows and Linux), FSR 4 and Intel XeSS Super Resolution (Windows), whose vendor files the launcher downloads once you accept their licence (*Settings → Upscaling*: Get DLSS, Get FSR 4, Get XeSS), or your own DLLs.
 
 ## RecompLauncher
 

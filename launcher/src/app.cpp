@@ -85,11 +85,11 @@ struct SettingDef {
 	const char *file = "/graphics.ini", *section = "";
 };
 #if defined(_WIN32)
-#define UPSCALER_NOTE "DLSS and FSR 4 need their files (below)"
+#define UPSCALER_NOTE "DLSS, FSR 4 and XeSS need their files (below)"
 #elif defined(__linux__) && defined(__x86_64__)
-#define UPSCALER_NOTE "DLSS needs its file (below); FSR 4: Windows"
+#define UPSCALER_NOTE "DLSS: file below; FSR 4 and XeSS: Windows"
 #else
-#define UPSCALER_NOTE "DLSS and FSR 4: Windows and Linux PCs"
+#define UPSCALER_NOTE "DLSS: Windows/Linux PCs; FSR 4, XeSS: Windows"
 #endif
 const std::vector<SettingDef>& setting_defs()
 {
@@ -124,7 +124,8 @@ const std::vector<SettingDef>& setting_defs()
 		{"upscaler", "Upscaling", UPSCALER_NOTE,
 			{{"off", "Off"}, {"fsr3", "FSR 3 Native AA"}, {"fsr3_quality", "FSR 3 Quality"}, {"fsr3_balanced", "FSR 3 Balanced"}, {"fsr3_performance", "FSR 3 Performance"}, {"fsr3_ultra_performance", "FSR 3 Ultra Performance"},
 			 {"dlaa", "DLAA"}, {"dlss_quality", "DLSS Quality"}, {"dlss_balanced", "DLSS Balanced"}, {"dlss_performance", "DLSS Performance"}, {"dlss_ultra_performance", "DLSS Ultra Performance"},
-			 {"fsr4", "FSR 4 Native AA"}, {"fsr4_quality", "FSR 4 Quality"}, {"fsr4_balanced", "FSR 4 Balanced"}, {"fsr4_performance", "FSR 4 Performance"}, {"fsr4_ultra_performance", "FSR 4 Ultra Performance"}}, 2},
+			 {"fsr4", "FSR 4 Native AA"}, {"fsr4_quality", "FSR 4 Quality"}, {"fsr4_balanced", "FSR 4 Balanced"}, {"fsr4_performance", "FSR 4 Performance"}, {"fsr4_ultra_performance", "FSR 4 Ultra Performance"},
+			 {"xess", "XeSS Native AA"}, {"xess_quality", "XeSS Quality"}, {"xess_balanced", "XeSS Balanced"}, {"xess_performance", "XeSS Performance"}, {"xess_ultra_performance", "XeSS Ultra Performance"}}, 2},
 		{"button_prompts", "Button prompts", "Auto follows what you use",
 			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"layout", "Face buttons", "Which button confirms: the right one or the one marked A",
@@ -223,7 +224,7 @@ const char* start_error(const std::string& repo)
 	return build_command(repo, "setup").empty() ? NO_BUILD_TOOL : "The build tool cannot be started.";
 }
 
-// The vendors' upscaler files: sbbuild runtimes downloads them, once the player pressed Get DLSS / Get FSR 4 under the
+// The vendors' upscaler files: sbbuild runtimes downloads them, once the player pressed Get DLSS / Get FSR 4 / Get XeSS under the
 // licence the Upscaling tab names, in the background; one download at a time. gen counts its changes for tick().
 struct VendorFetch {
 	std::mutex m;
@@ -521,6 +522,7 @@ void App::bind_model()
 	c.Bind("vendor_why", &vendor_why);
 	c.Bind("get_dlss", &get_dlss);
 	c.Bind("get_fsr4", &get_fsr4);
+	c.Bind("get_xess", &get_xess);
 	c.Bind("vendor_row", &vendor_row);
 	// footer hints in slate ink (#46586e)
 	c.BindFunc("glyph_ok", [this](Rml::Variant& v) { v = Rml::String(prompts == 4 ? "gen:glyph?n=enter&c=46586e" : prompts == 2 ? "gen:glyph?n=cross&c=46586e" : "gen:glyph?n=a&c=46586e"); });
@@ -566,6 +568,7 @@ void App::bind_model()
 	c.BindEventCallback("remove_textures", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { remove_textures(); });
 	c.BindEventCallback("get_dlss", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { get_runtimes("nvidia"); });
 	c.BindEventCallback("get_fsr4", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { get_runtimes("amd"); });
+	c.BindEventCallback("get_xess", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { get_runtimes("intel"); });
 	c.BindEventCallback("create_shortcut", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
 		std::string top = paths.repo + "/" LAUNCHER_NAME SB_EXE, said;
 		const char* desktop = SDL_GetUserFolder(SDL_FOLDER_DESKTOP);
@@ -1419,7 +1422,7 @@ void App::refresh_settings(int bumped)
 	for (const char* v : {"tex_note", "tex_action", "tex_remove", "tex_switch"})
 		model.DirtyVariable(v);
 
-	// DLSS on Windows and Linux, FSR 4 on Windows (sbbuild runtimes has their files)
+	// DLSS on Windows and Linux, FSR 4 and XeSS on Windows (sbbuild runtimes has their files)
 	VendorFetch& vf = vendor_fetch();
 	int gen;    // taken before the files are looked at: a download ending after that is shown at the next tick
 	{
@@ -1434,23 +1437,30 @@ void App::refresh_settings(int bumped)
 #endif
 #ifdef _WIN32
 	const bool fsr4 = file_exists(paths.repo + "/amd_fidelityfx_loader_vk.dll") && file_exists(paths.repo + "/amd_fidelityfx_upscaler_vk.dll");
-	const char* ready = !dlss && !fsr4 ? "Not downloaded" : !fsr4 ? "DLSS is ready, FSR 4 not downloaded" : !dlss ? "FSR 4 is ready, DLSS not downloaded" : "DLSS and FSR 4 are ready";
+	const bool xess = file_exists(paths.repo + "/libxess.dll");
+	std::string ready_s;
+	for (const auto& h : {std::make_pair(dlss, "DLSS"), std::make_pair(fsr4, "FSR 4"), std::make_pair(xess, "XeSS")})
+		if (h.first)
+			ready_s += (ready_s.empty() ? "" : ", ") + std::string(h.second);
+	ready_s = ready_s.empty() ? "Not downloaded" : ready_s + (dlss && fsr4 && xess ? ": all ready" : " ready, the rest not downloaded");
+	const char* ready = ready_s.c_str();
 #else
-	const bool fsr4 = true;
+	const bool fsr4 = true, xess = true;
 	const char* ready = dlss ? "DLSS is ready" : "Not downloaded";
 #endif
 	std::lock_guard<std::mutex> l(vf.m);
 	vendor_seen = gen;
 	get_dlss = !vf.busy && !dlss;
 	get_fsr4 = !vf.busy && !fsr4;
-	const bool failed = !vf.busy && !vf.said.empty() && (!dlss || !fsr4);
+	get_xess = !vf.busy && !xess;
+	const bool failed = !vf.busy && !vf.said.empty() && (!dlss || !fsr4 || !xess);
 	vendor_why = failed ? vf.said : "";        // the whole reason, in the tab note that wraps; the row's note is one line
 	vendor_note = vf.busy ? "Downloading…" : failed ? "Not downloaded: the reason is on the left" : ready;
-	for (const char* v : {"vendor_note", "vendor_why", "get_dlss", "get_fsr4", "vendor_row"})
+	for (const char* v : {"vendor_note", "vendor_why", "get_dlss", "get_fsr4", "get_xess", "vendor_row"})
 		model.DirtyVariable(v);
 }
 
-// Get DLSS / Get FSR 4: the player accepted that vendor's licence (the Upscaling tab names it beside the button)
+// Get DLSS / Get FSR 4 / Get XeSS: the player accepted that vendor's licence (the Upscaling tab names it beside the button)
 void App::get_runtimes(const char* vendor)
 {
 	std::vector<std::string> argv = build_command(paths.repo, "runtimes");

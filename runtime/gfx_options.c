@@ -165,6 +165,13 @@ static const char *const k_default_ini =
 ";   accept AMD's licence (Settings > Upscaling > Get FSR 4; RecompLauncher: the AMD FSR 4 tick), or put your own copies\r\n"
 ";   there (FSR SDK 2.4.0 or newer, or a Vulkan game that has FSR 4; the driver's amdxcffx64.dll is for DirectX 12 and\r\n"
 ";   does not work). Without them, or on another GPU, the FSR 3.1 mode of the same name runs instead.\r\n"
+"; upscaler = ... | xess | xess_quality | xess_balanced | xess_performance | xess_ultra_performance      (experimental, untested)\r\n"
+";   Intel XeSS Super Resolution in FSR 3.1's place at the same scales (xess: at the internal resolution). Windows; best\r\n"
+";   on Intel Arc, slower and softer on other GPUs. It needs libxess.dll beside storybook-launcher.exe, which is not\r\n"
+";   shipped here: the launcher downloads it from Intel's GitHub once you accept Intel's licence (Settings > Upscaling >\r\n"
+";   Get XeSS; RecompLauncher: the Intel XeSS tick), or put your own copy there (the XeSS SDK's bin/libxess.dll, 2.0 or\r\n"
+";   newer, or one from a game that has XeSS). Without it, or where XeSS cannot run, the FSR 3.1 mode of the same name\r\n"
+";   runs instead.\r\n"
 ";   Applies when the PC settings panel closes.\r\n"
 "upscaler = off\r\n"
 "\r\n"
@@ -236,11 +243,13 @@ static void opt_path(char *out) {
     snprintf(tmp, sizeof tmp, "%s\\..\\config\\graphics.ini", exe);
     if (!_fullpath(out, tmp, MAX_PATH)) snprintf(out, MAX_PATH, "%s", tmp);
 }
-static int upscaler_of(const char *v) {      /* [storybook] issue 118: GfxOptions.upscaler; an unknown value is off */
-    static const char *const k[] = {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance",
+static const char *const k_upscaler[] = {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance",
                                     "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "dlss_ultra_performance",      /* [storybook] Witch-Time issue 190: 6 .. 10 (nvn_vk_dlss.c) */
-                                    "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance"};      /* [storybook] 11 .. 15 (nvn_vk_fsr4.c) */
-    for (int i = 1; i < 16; i++) if (!_stricmp(v, k[i])) return i;
+                                    "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance",      /* [storybook] 11 .. 15 (nvn_vk_fsr4.c) */
+                                    "xess", "xess_quality", "xess_balanced", "xess_performance", "xess_ultra_performance"};      /* [storybook] 16 .. 20 (nvn_vk_xess.c) */
+#define N_UPSCALER ((int)(sizeof k_upscaler / sizeof k_upscaler[0]))
+static int upscaler_of(const char *v) {      /* [storybook] issue 118: GfxOptions.upscaler; an unknown value is off */
+    for (int i = 1; i < N_UPSCALER; i++) if (!_stricmp(v, k_upscaler[i])) return i;
     return 0;
 }
 /* [storybook] -1 not asked yet; 1: started in RecompLauncher's Big Picture mode, until a Display mode is picked in the panel */
@@ -364,6 +373,7 @@ static BOOL CALLBACK opt_load(PINIT_ONCE once, PVOID arg, PVOID *ctx) {
     {   char pw[16]; static const char *const k_hdr[3] = {"auto", "off", "on"};      /* [Recomps#1] finding 147 */
         if (o->hdr_paper_white > 0) snprintf(pw, sizeof pw, "%.0f", o->hdr_paper_white); else snprintf(pw, sizeof pw, "auto");
         printf("graphics options: hdr=%s hdr_format=%s hdr_paper_white=%s hdr_gamma=%s hdr_peak=%.0f (0 = auto)\n", k_hdr[o->hdr], o->hdr_scrgb ? "scrgb" : "hdr10", pw, o->hdr_srgb ? "srgb" : "2.2", o->hdr_peak); }
+    printf("graphics options: upscaler=%s\n", o->upscaler >= 0 && o->upscaler < N_UPSCALER ? k_upscaler[o->upscaler] : "off");      /* (Moon River issue 42) a log without it could not say what was set */
     if (o->scale != 1.0f && o->renderer) printf("graphics options: resolution_scale=%.2f is ignored by the OpenGL renderer (Vulkan only)\n", o->scale);
     if (o->scale != 1.0f && (o->scale < 0.25f || o->scale > 3.0f)) printf("graphics options: resolution_scale=%.2f is outside 0.25 .. 3.0: the nearest of the two is used\n", o->scale);      /* PR #8 (stephenjayakar): above 1.0 allowed (nvn_vk_draw.c RS_MAX = 2.0) */
     fflush(stdout);

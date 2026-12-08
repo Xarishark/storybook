@@ -117,22 +117,31 @@ static void pcore_init(void) {
     GetSystemCpuSetInformation(NULL, 0, &len, GetCurrentProcess(), 0);
     uint8_t *buf = len ? malloc(len) : NULL;
     if (!buf || !GetSystemCpuSetInformation((PSYSTEM_CPU_SET_INFORMATION)buf, len, &len, GetCurrentProcess(), 0)) { free(buf); return; }
-    int ncpu = 0, nslow = 0;
-    for (int pass = 0; pass < 2; pass++)
+    /* Few performance cores (a handheld's Intel: 2 performance + 8 efficiency cores beside them + 4 low power ones on their own
+     * cache): the frame's three threads on two cores were slower than left to the system (Hotel Luigi #163, a 4K scene on an
+     * RTX 5070 Ti: 31 fps against 36). With fewer than 4 performance processors the set also takes the efficiency cores on
+     * the same last-level cache; the low-power island (another cache) stays out. */
+    int ncpu = 0, nslow = 0, nwide = 0;
+    uint8_t llc[256] = {0};                        /* last-level caches the performance class sits on */
+    for (int pass = 0; pass < 3; pass++)
         for (ULONG at = 0; at + sizeof(SYSTEM_CPU_SET_INFORMATION) <= len; ) {
             PSYSTEM_CPU_SET_INFORMATION s = (PSYSTEM_CPU_SET_INFORMATION)(buf + at);
             if (!s->Size) break;
             if (s->Type == CpuSetInformation) {
-                if (!pass) { if (s->CpuSet.EfficiencyClass > g_class_max) g_class_max = s->CpuSet.EfficiencyClass; g_cpu_class[s->CpuSet.LogicalProcessorIndex] = s->CpuSet.EfficiencyClass; ncpu++; }
-                else if (s->CpuSet.EfficiencyClass == g_class_max) { if (g_pc_n < 128) g_pc_ids[g_pc_n++] = s->CpuSet.Id; }
-                else nslow++;
+                if (pass == 0) { if (s->CpuSet.EfficiencyClass > g_class_max) g_class_max = s->CpuSet.EfficiencyClass; g_cpu_class[s->CpuSet.LogicalProcessorIndex] = s->CpuSet.EfficiencyClass; ncpu++; }
+                else if (pass == 1) {
+                    if (s->CpuSet.EfficiencyClass == g_class_max) { if (g_pc_n < 128) g_pc_ids[g_pc_n++] = s->CpuSet.Id; llc[s->CpuSet.LastLevelCacheIndex] = 1; }
+                    else nslow++;
+                } else if (g_pc_n - nwide < 4 && s->CpuSet.EfficiencyClass < g_class_max && llc[s->CpuSet.LastLevelCacheIndex] && g_pc_n < 128) { g_pc_ids[g_pc_n++] = s->CpuSet.Id; nwide++; }
             }
             at += s->Size;
         }
     free(buf);
     if (!nslow) { g_pc_n = 0; printf("display: CPU: %d logical processors of one class: nothing to choose%c", ncpu, 10); return; }
-    printf("display: CPU: %d logical processors, %d of the performance class, %d of an efficiency class: %s%c", ncpu, g_pc_n, nslow,
-           g_pc_on ? "the game's main thread, the render thread and the refresh clock run on the performance class only; the process asks not to be throttled (SB_PCORES=0: left to the system)" : "left to the system (SB_PCORES=0)", 10);
+    printf("display: CPU: %d logical processors, %d of the performance class, %d of an efficiency class: %s%s%c", ncpu, g_pc_n - nwide, nslow,
+           g_pc_on ? "the game's main thread, the render thread and the refresh clock run on the performance class only; the process asks not to be throttled (SB_PCORES=0: left to the system)" : "left to the system (SB_PCORES=0)",
+           g_pc_on && nwide ? "; too few performance processors: also the efficiency cores on their cache" : "", 10);
+    if (nwide) printf("display: CPU: the frame's threads may run on %d processors (%d of them efficiency cores on the performance cores' cache)%c", g_pc_n, nwide, 10);
     if (g_pc_on) {
         PROCESS_POWER_THROTTLING_STATE st;
         memset(&st, 0, sizeof st);

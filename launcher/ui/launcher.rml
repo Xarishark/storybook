@@ -195,12 +195,12 @@
 	<div class="tab-note">
 		<p data-if="tab == 0">The window, the display, vertical sync, and launcher sounds.</p>
 		<p data-if="tab == 1">Internal resolution scale, HDR tone mapping, and picture aspect.</p>
-		<p data-if="tab == 2">Upscalers: FSR 3 on any card, DLSS on NVIDIA RTX and FSR 4 on AMD with their vendors' files. All experimental.</p>
+		<p data-if="tab == 2">Upscalers: FSR 3 on any card, DLSS on NVIDIA RTX, FSR 4 on AMD and XeSS on Windows with their vendors' files. All experimental.</p>
 		<p data-if="tab == 3">Button prompts, input devices, and mouse right stick. Full keyboard &amp; controller button remapping is in PC Settings.</p>
 		<p class="small">Press <em>F1</em> or <em>Start + Select</em> in-game to open PC Settings at any time.</p>
 		<p class="small" data-if="tab == 1 &amp;&amp; tex_note != ''">{{ tex_note }}</p>
 		<p class="small" data-if="tab == 2 &amp;&amp; vendor_why != ''">{{ vendor_why }}</p>
-		<p class="small" data-if="tab == 2 &amp;&amp; (get_dlss || get_fsr4)"><span data-if="get_dlss">Get DLSS accepts the NVIDIA RTX SDKs license (github.com/NVIDIA/DLSS) and downloads NVIDIA's files. </span><span data-if="get_fsr4">Get FSR 4 accepts the AMD FSR SDK license (github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) and downloads AMD's files. </span>They stay in this folder: never share it with them.</p>
+		<p class="small" data-if="tab == 2 &amp;&amp; (get_dlss || get_fsr4 || get_xess)"><span data-if="get_dlss">Get DLSS accepts the NVIDIA RTX SDKs license (github.com/NVIDIA/DLSS) and downloads NVIDIA's files. </span><span data-if="get_fsr4">Get FSR 4 accepts the AMD FSR SDK license (github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) and downloads AMD's files. </span><span data-if="get_xess">Get XeSS accepts the Intel Simplified Software License (github.com/intel/xess) and downloads Intel's file. </span>They stay in this folder: never share it with them.</p>
 	</div>
 	<div class="settings-col">
 		<!-- mousedown, not click: RmlUi sends a click to the nearest focusable ancestor, and the tabs are focus: none -->
@@ -231,6 +231,7 @@
 			<span class="v">
 				<div class="btn sec side" data-if="get_dlss" data-event-click="get_dlss()"><div class="bbrush"></div><span>Get DLSS</span></div>
 				<div class="btn sec side" data-if="get_fsr4" data-event-click="get_fsr4()"><div class="bbrush"></div><span>Get FSR 4</span></div>
+				<div class="btn sec side" data-if="get_xess" data-event-click="get_xess()"><div class="bbrush"></div><span>Get XeSS</span></div>
 			</span>
 		</div>
 		<div class="srow tex" data-if="tab == 0">

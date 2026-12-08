@@ -37,7 +37,8 @@ typedef struct {
     int upscaler;           /* [storybook] issue 118: upscaler = off (0) | fsr3 (1: FSR 3.1 as anti-aliasing, nvn_vk_fsr.c) | fsr3_quality (2) | fsr3_balanced (3)
                                | fsr3_performance (4) | fsr3_ultra_performance (5): FSR 3.1 upscaling to the internal resolution
                                | dlaa (6) | dlss_quality (7) | dlss_balanced (8) | dlss_performance (9) | dlss_ultra_performance (10): DLSS (nvn_vk_dlss.c)
-                               | fsr4 (11) | fsr4_quality (12) | fsr4_balanced (13) | fsr4_performance (14) | fsr4_ultra_performance (15): FSR 4 (nvn_vk_fsr4.c),
+                               | fsr4 (11) | fsr4_quality (12) | fsr4_balanced (13) | fsr4_performance (14) | fsr4_ultra_performance (15): FSR 4 (nvn_vk_fsr4.c)
+                               | xess (16) | xess_quality (17) | xess_balanced (18) | xess_performance (19) | xess_ultra_performance (20): XeSS (nvn_vk_xess.c),
                                each in the place of the FSR 3.1 mode of the same rank, which runs where it cannot; env SB_UPSCALER wins */
     float hdr_peak;         /* [storybook] hdr_peak: the scene's brightest parts in nits with HDR on (80 .. 10000); 0 = auto (nvn_vk_draw.c hdr_var) */
 } GfxOptions;
