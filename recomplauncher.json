@@ -15,19 +15,48 @@
             "xci"
           ],
           "requires": [
-            "keys"
+            "keys",
+            "title-keys"
           ]
         },
         {
           "type": "folder"
         }
-      ]
+      ],
+      "check": {
+        "ids": [
+          "0100CF5010FEC000",
+          "0100CF5010FEC800"
+        ]
+      }
     },
     {
       "id": "keys",
       "label": "Your Nintendo Switch prod.keys",
       "role": "key",
-      "shared": "switch.prod-keys"
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "title-keys",
+      "label": "Your Nintendo Switch title.keys",
+      "help": "Only needed if your NSP or XCI lacks its ticket.",
+      "role": "key",
+      "optional": true,
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "keys"
+          ]
+        }
+      ]
     }
   ],
   "prepare": {
@@ -40,7 +69,8 @@
     "args": [
       "--prepare",
       "--dump={input:game}",
-      "--keys={input:keys}"
+      "--keys={input:keys}",
+      "--title-keys={input:title-keys}"
     ],
     "label": "Translating and compiling the game from your dump",
     "done": [

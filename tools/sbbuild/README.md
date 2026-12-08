@@ -22,12 +22,15 @@ and the link step splits the runtime from the player's tables (below).
 
 ```
 cargo build --release --manifest-path tools/sbbuild/Cargo.toml
-tools/sbbuild/target/release/sbbuild setup --dump <your dump folder> [--jobs N] [--only <step> | --from <step>]
-                                           [--status] [--accept-modified] [--move-dump] [--accept-licenses <nvidia,amd,intel>]
+tools/sbbuild/target/release/sbbuild setup --dump <your dump folder|.nsp|.xci> [--keys <prod.keys>] [--title-keys <title.keys>]
+                                           [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump] [--accept-licenses <nvidia,amd,intel>]
                                            [--mods <folder>] [--llvm <folder>]
 ```
 
 `--jobs N` defaults to half the logical CPUs (at most 24), for `compile`.
+
+`--title-keys <title.keys>` is your console's `title.keys`, for packages with a console-personalized ticket. Without it, a
+`title.keys` beside `prod.keys` or beside the packages is read when there is one.
 
 The launcher runs `build/sbbuild` (a release) or `tools/sbbuild/target/release/sbbuild` (a checkout); in a checkout
 where it was never built, the launcher says to run the `cargo build` line above.
