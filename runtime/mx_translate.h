@@ -111,6 +111,8 @@ typedef struct {
 /* MxIn.force_out of a FRAGMENT stage (not used there otherwise): the variant for draws whose alpha test or alpha-to-coverage
  * can discard, translated without early fragment tests (nvn_vk_draw.c draw_prepare) */
 #define MX_FO_NO_EARLY 0x80000000u
+int mx_quadtest(void);                /* [Hotel Luigi #131] the fragment SHFL emulation's variant (mx_translate.c) */
+void mx_quadtest_set(int bits);
 
 /* Returns 1 on success. out->glsl must be freed by the caller. */
 int mx_translate(const MxIn *in, MxOut *out);
