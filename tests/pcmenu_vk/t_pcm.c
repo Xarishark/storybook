@@ -24,6 +24,8 @@ const char *nnpad_prompts_setting(void) { return "auto"; }
 int nnpad_prompts_set(const char *v) { (void)v; return 1; }
 const char *nnpad_layout_setting(void) { return "auto"; }
 int nnpad_layout_set(const char *v) { (void)v; return 1; }
+const char *nnpad_deadzone_setting(void) { return "0.10"; }
+int nnpad_deadzone_set(const char *v) { (void)v; return 1; }
 int nnpad_button_prompts(void) { return 1; }
 int nnpad_prompts_by_letter(void) { return 0; }
 int nnpad_bind_get(int ch, unsigned char *o) { (void)ch; (void)o; return 0; }
@@ -33,6 +35,8 @@ int nnhid_menu_scan_vk(void) { return 0; }
 int nnpad_kb_vk(int idx) { (void)idx; return 0; }
 int nnpad_kb_bind_key(int idx, int vk, int c) { (void)idx; (void)vk; (void)c; return 1; }
 int nnpad_kb_reset(void) { return 1; }
+int nnpad_kb_bind_col(int idx, int col, int vk) { (void)idx; (void)col; (void)vk; return 1; }
+int display_mouse_wheel_take(void) { return 0; }
 const char *nnpad_kb_key_name(int idx) { (void)idx; return "KB"; }
 const char *nnpad_pro_name(int btn) { (void)btn; return "A"; }
 void nnpad_vk_label(int vk, char *o, size_t n) { (void)vk; snprintf(o, n, "K"); }

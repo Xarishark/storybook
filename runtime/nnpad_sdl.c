@@ -46,8 +46,9 @@ typedef struct {
     SDL_JoystickID id; SDL_Gamepad *gp; SDL_Joystick *js;
     int slot, wireless, dropped, nbtn, naxes, nhats, gtype, has_accel, has_gyro, virt;
     char guid[40], name[80];
-    Uint16 rl, rh; ULONGLONG rsent;
+    Uint16 rl, rh, rwant_l, rwant_h; int rpend; ULONGLONG rsent;
     int armed;                          /* [storybook] stick axes (bit i = LX LY RX RY) of an unmapped joystick seen near the centre */
+    uint64_t handover_btn;              /* button state snapshot while player 1 has no pad (rising-edge handover) */
 } Dev;
 
 static const char *const g_pro[16] = {"A", "B", "X", "Y", "STICK_L", "STICK_R", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN"};
@@ -85,7 +86,8 @@ static int g_kb_slot = -3;                  /* resolved lazily */
 static int g_kb_shared;                     /* [Recomps#1] pads may take the keyboard's slot too (merged; finding 106) */
 static ULONGLONG g_init_ms;
 static LARGE_INTEGER g_qpf, g_last_poll;
-static ULONGLONG g_last_cfg_check;
+static ULONGLONG g_last_cfg_check, g_last_scan_ms;
+static int g_p1_empty;                      /* slot 0 had no pad on the previous poll (handover baseline armed) */
 
 static void lock(void) { if (!g_cs_ready) { if (InterlockedCompareExchange(&g_cs_ready, 2, 0) == 0) { InitializeCriticalSection(&g_cs); g_cs_ready = 1; } while (g_cs_ready != 1) Sleep(0); } EnterCriticalSection(&g_cs); }
 static void unlock(void) { LeaveCriticalSection(&g_cs); }
@@ -188,7 +190,9 @@ static const char *const g_default_ini =
 "; The environment variable SB_KEYBOARD_PLAYER (0 = none, 1..8) overrides this line. The keyboard counts only while the game window has the focus.\r\n"
 "player = auto\r\n"
 "; Keys: a letter or digit, LEFT UP RIGHT DOWN ENTER BACKSPACE SPACE TAB ESC SHIFT CTRL ALT LSHIFT RSHIFT LCTRL RCTRL LALT RALT F1..F12,\r\n"
-"; PGUP PGDN HOME END INS DEL, NUM0..NUM9, MOUSE1..MOUSE5 (left, right, middle, back, forward), or 0x<virtual key code>; none = unbound.\r\n"
+"; PGUP PGDN HOME END INS DEL CAPSLOCK, NUM0..NUM9 NUMPLUS NUMMINUS NUMMUL NUMDIV NUMDOT, MOUSE1..MOUSE5 (left, right, middle,\r\n"
+"; back, forward), punctuation (e.g. + - . / ; [ ] ', PLUS MINUS COMMA), or 0x<virtual key code>; none = unbound (a key name it\r\n"
+"; does not know keeps the button's key).\r\n"
 "; Two keys for one button: separated by a comma (A = SPACE, ENTER). Pad and keyboard work at the same time (no switch needed).\r\n"
 "; Bayonetta Origins (Storybook) defaults: Cereza on left hand (WASD + Q/LShift/E), Cheshire on right hand (IJKL + O/U/H or Mouse).\r\n"
 "; Left stick (move Cereza; menus too). WALK held = 0.4 of the travel (slow walk).\r\n"
@@ -269,49 +273,76 @@ static int parse_vk1(const char *t) {
         if (ch >= 'a' && ch <= 'z') ch -= 32;
         if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) return (unsigned char)ch;
         switch (ch) {
-        case ';': return VK_OEM_1;     case '=': return VK_OEM_PLUS;   case ',': return VK_OEM_COMMA;
+        case ';': return VK_OEM_1;     case '=': case '+': return VK_OEM_PLUS; case ',': return VK_OEM_COMMA;
         case '-': return VK_OEM_MINUS; case '.': return VK_OEM_PERIOD; case '/': return VK_OEM_2;
         case '`': return VK_OEM_3;     case '[': return VK_OEM_4;      case '\\': return VK_OEM_5;
         case ']': return VK_OEM_6;     case '\'': return VK_OEM_7;
-        default: return (unsigned char)ch;
+        default: return 0;                                  /* (not the raw character: '*' would be VK_EXECUTE, a key no keyboard sends) */
         }
     }
     if (!_stricmp(b, "LEFT")) return VK_LEFT; if (!_stricmp(b, "UP")) return VK_UP;
     if (!_stricmp(b, "RIGHT")) return VK_RIGHT; if (!_stricmp(b, "DOWN")) return VK_DOWN;
     if (!_stricmp(b, "ENTER") || !_stricmp(b, "RETURN")) return VK_RETURN; if (!_stricmp(b, "BACKSPACE")) return VK_BACK;      /* [storybook] RETURN, ESCAPE: SDL's names */
     if (!_stricmp(b, "SPACE")) return VK_SPACE; if (!_stricmp(b, "TAB")) return VK_TAB; if (!_stricmp(b, "ESC") || !_stricmp(b, "ESCAPE")) return VK_ESCAPE;
-    if (!_stricmp(b, "SHIFT")) return VK_SHIFT; if (!_stricmp(b, "CTRL")) return VK_CONTROL; if (!_stricmp(b, "ALT")) return VK_MENU;
+    if (!_stricmp(b, "SHIFT")) return VK_SHIFT; if (!_stricmp(b, "CTRL") || !_stricmp(b, "CONTROL")) return VK_CONTROL; if (!_stricmp(b, "ALT")) return VK_MENU;
     /* [Recomps#1] the mouse buttons and the left / right modifier keys */
     if (!_strnicmp(b, "MOUSE", 5) && b[5] >= '1' && b[5] <= '5' && !b[6]) { static const int mb[5] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2}; return mb[b[5] - '1']; }
-    if (!_stricmp(b, "LSHIFT")) return VK_LSHIFT; if (!_stricmp(b, "RSHIFT")) return VK_RSHIFT;
-    if (!_stricmp(b, "LCTRL")) return VK_LCONTROL; if (!_stricmp(b, "RCTRL")) return VK_RCONTROL;
-    if (!_stricmp(b, "LALT")) return VK_LMENU; if (!_stricmp(b, "RALT")) return VK_RMENU;
+    if (!_stricmp(b, "LMB")) return VK_LBUTTON; if (!_stricmp(b, "RMB")) return VK_RBUTTON; if (!_stricmp(b, "MMB")) return VK_MBUTTON;
+    if (!_stricmp(b, "LSHIFT") || !_stricmp(b, "L_SHIFT") || !_stricmp(b, "LEFT_SHIFT")) return VK_LSHIFT;
+    if (!_stricmp(b, "RSHIFT") || !_stricmp(b, "R_SHIFT") || !_stricmp(b, "RIGHT_SHIFT")) return VK_RSHIFT;
+    if (!_stricmp(b, "LCTRL") || !_stricmp(b, "L_CTRL") || !_stricmp(b, "LEFT_CTRL") || !_stricmp(b, "LCONTROL")) return VK_LCONTROL;
+    if (!_stricmp(b, "RCTRL") || !_stricmp(b, "R_CTRL") || !_stricmp(b, "RIGHT_CTRL") || !_stricmp(b, "RCONTROL")) return VK_RCONTROL;
+    if (!_stricmp(b, "LALT") || !_stricmp(b, "L_ALT") || !_stricmp(b, "LEFT_ALT")) return VK_LMENU;
+    if (!_stricmp(b, "RALT") || !_stricmp(b, "R_ALT") || !_stricmp(b, "RIGHT_ALT")) return VK_RMENU;
+    if (!_stricmp(b, "CAPS") || !_stricmp(b, "CAPSLOCK")) return 0x14;
     if (!_stricmp(b, "PGUP") || !_stricmp(b, "PAGEUP")) return VK_PRIOR;
     if (!_stricmp(b, "PGDN") || !_stricmp(b, "PAGEDOWN")) return VK_NEXT;
     if (!_stricmp(b, "HOME")) return VK_HOME; if (!_stricmp(b, "END")) return VK_END;
     if (!_stricmp(b, "INS") || !_stricmp(b, "INSERT")) return VK_INSERT;
     if (!_stricmp(b, "DEL") || !_stricmp(b, "DELETE")) return VK_DELETE;
-    if (!_stricmp(b, "SEMICOLON")) return VK_OEM_1; if (!_stricmp(b, "EQUALS")) return VK_OEM_PLUS;
+    if (!_stricmp(b, "SEMICOLON")) return VK_OEM_1;
+    if (!_stricmp(b, "EQUALS") || !_stricmp(b, "EQUAL") || !_stricmp(b, "PLUS")) return VK_OEM_PLUS;      /* the =/+ key of a US layout */
     if (!_stricmp(b, "COMMA")) return VK_OEM_COMMA; if (!_stricmp(b, "MINUS") || !_stricmp(b, "HYPHEN")) return VK_OEM_MINUS;
     if (!_stricmp(b, "PERIOD")) return VK_OEM_PERIOD; if (!_stricmp(b, "SLASH")) return VK_OEM_2;
     if (!_stricmp(b, "GRAVE")) return VK_OEM_3; if (!_stricmp(b, "LBRACKET")) return VK_OEM_4;
     if (!_stricmp(b, "BACKSLASH")) return VK_OEM_5; if (!_stricmp(b, "RBRACKET")) return VK_OEM_6;
     if (!_stricmp(b, "APOSTROPHE")) return VK_OEM_7;
     if ((b[0] == 'F' || b[0] == 'f') && b[1] >= '1' && b[1] <= '9') { int fn = atoi(b + 1); if (fn >= 1 && fn <= 12) return VK_F1 + fn - 1; }
-    if (!_strnicmp(b, "NUM", 3) && b[3] >= '0' && b[3] <= '9' && !b[4]) return VK_NUMPAD0 + b[3] - '0';
-    if (!_stricmp(b, "NUM*")) return VK_MULTIPLY; if (!_stricmp(b, "NUM+")) return VK_ADD;
-    if (!_stricmp(b, "NUM-")) return VK_SUBTRACT; if (!_stricmp(b, "NUM.")) return VK_DECIMAL;
-    if (!_stricmp(b, "NUM/")) return VK_DIVIDE;
+    if (!_strnicmp(b, "NUMPAD", 6) || !_strnicmp(b, "NUM", 3) || !_strnicmp(b, "KP_", 3)) {      /* NUM4, NUMPAD4, KP_4; NUMPLUS, NUM+, KP_MINUS ... */
+        const char *s = !_strnicmp(b, "NUMPAD", 6) ? b + 6 : b + 3;
+        if (*s == '_') s++;
+        if (s[0] >= '0' && s[0] <= '9' && !s[1]) return VK_NUMPAD0 + s[0] - '0';
+        if (!_stricmp(s, "PLUS") || !_stricmp(s, "ADD") || !strcmp(s, "+")) return VK_ADD;
+        if (!_stricmp(s, "MINUS") || !_stricmp(s, "SUB") || !_stricmp(s, "SUBTRACT") || !strcmp(s, "-")) return VK_SUBTRACT;
+        if (!_stricmp(s, "MUL") || !_stricmp(s, "MULTIPLY") || !strcmp(s, "*")) return VK_MULTIPLY;
+        if (!_stricmp(s, "DIV") || !_stricmp(s, "DIVIDE") || !strcmp(s, "/")) return VK_DIVIDE;
+        if (!_stricmp(s, "DOT") || !_stricmp(s, "PERIOD") || !_stricmp(s, "DECIMAL") || !strcmp(s, ".")) return VK_DECIMAL;
+    }
     if (b[0] == '0' && (b[1] == 'x' || b[1] == 'X')) return (int)strtol(b, NULL, 16);
     return 0;
 }
-static int parse_vk(const char *t) {           /* [Recomps#1] one key, or two separated by a comma ("E, MOUSE3"): vk | vk2 << 8 */
+static int parse_vk_tok(const char *t, const char *bind, int *is_none) {
+    char b[24];
+    snprintf(b, sizeof b, "%s", t);
+    while (b[0] == ' ' || b[0] == '\t') memmove(b, b + 1, strlen(b));
+    for (char *p = b + strlen(b); p > b && (p[-1] == ' ' || p[-1] == '\t' || p[-1] == '\r' || p[-1] == '\n'); ) *--p = 0;
+    if (!_stricmp(b, "none")) { *is_none = 1; return 0; }
+    int vk = parse_vk1(b);
+    if (bind && !vk && b[0]) say("nn::pad: [keyboard] %s: unknown key \"%s\" (ignored)\n", bind, b);
+    return vk;
+}
+/* [Recomps#1] one key, or two separated by a comma ("E, MOUSE3"): vk | vk2 << 8. A line of only unknown names keeps fallback
+ * (the default, or an earlier line's) instead of unbinding the button; "none" still unbinds */
+static int parse_vk(const char *t, const char *bind, int fallback) {
     char b[48];
     snprintf(b, sizeof b, "%s", t);
+    int is_none = 0, v1, v2 = 0;
     char *c = strchr(b, ',');
-    if (!c) return parse_vk1(b);
-    *c = 0;
-    return parse_vk1(b) | parse_vk1(c + 1) << 8;
+    if (c) *c = 0;
+    v1 = parse_vk_tok(b, bind, &is_none);
+    if (c) v2 = parse_vk_tok(c + 1, bind, &is_none);
+    if (!v1) { v1 = v2; v2 = 0; }
+    return v1 || is_none ? v1 | v2 << 8 : fallback;
 }
 static int parse_pro_btn(const char *t) {
     char b[24];
@@ -432,7 +463,7 @@ static DevCfg *cfg_find(Cfg *c, const char *guid, int create) {
 }
 static void cfg_set(Cfg *c, DevCfg *d, int in_dev, const char *key, char *val) {
     if (!_stricmp(key, "layout")) d->layout = !_stricmp(val, "labels") || !_stricmp(val, "label") ? 1 : !_stricmp(val, "auto") ? 2 : 0;
-    else if (!_stricmp(key, "deadzone")) d->dz = (float)atof(val);
+    else if (!_stricmp(key, "deadzone")) { char *e = NULL; float v = strtof(val, &e); if (e != val && isfinite(v)) d->dz = v < 0.0f ? 0.0f : v > 0.90f ? 0.90f : v; }      /* a hand-written -1 or 5 no longer takes the stick away */
     else if (!_stricmp(key, "outer_zone")) d->outer = (float)atof(val);
     else if (!_stricmp(key, "trigger_threshold")) d->trig = (float)atof(val);
     else if (!_stricmp(key, "rumble")) d->rumble = parse_bool(val);
@@ -458,6 +489,7 @@ static void cfg_set(Cfg *c, DevCfg *d, int in_dev, const char *key, char *val) {
 static void cfg_parse(Cfg *c, char *text) {
     DevCfg *cur = NULL;
     int sect = 0;                                     /* 1 general, 2 players, 3 keyboard, 4 device, 5 controller */
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;      /* UTF-8 BOM (Windows Notepad) */
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         while (*line == ' ' || *line == '\t') line++;
         size_t n = strlen(line);
@@ -486,7 +518,10 @@ static void cfg_parse(Cfg *c, char *text) {
         else if (sect == 1 && !_stricmp(key, "button_prompts"))                                /* [Recomps#1] */
             c->prompts = prompts_value(val);
         else if (sect == 1 && !_stricmp(key, "ignore")) { if (c->nignore < 16) snprintf(c->ignore[c->nignore++], sizeof c->ignore[0], "%s", val); }
-        else if (sect == 1) cfg_set(c, &c->def, 0, key, val);
+        else if (sect == 1) {
+            for (int i = 0; i < KB_N; i++) if (!_stricmp(key, g_kbn[i])) say("nn::pad: [general] \"%s = %s\" belongs under [keyboard], ignored\n", key, val);
+            cfg_set(c, &c->def, 0, key, val);
+        }
         else if (sect == 4 && cur) cfg_set(c, cur, 1, key, val);
         else if (sect == 2 && !_strnicmp(key, "player", 6) && key[6] >= '1' && key[6] <= '8' && !key[7]) {
             int p = key[6] - '1';
@@ -497,7 +532,7 @@ static void cfg_parse(Cfg *c, char *text) {
             else if (!_stricmp(key, "mouse_camera")) c->mouse_cam = parse_bool(val);            /* [Recomps#1] */
             else if (!_stricmp(key, "mouse_sensitivity")) { float v = (float)atof(val); if (v > 0.01f && v <= 20.0f) c->mouse_sens = v; }
             else if (!_stricmp(key, "mouse_invert_y")) c->mouse_inv = parse_bool(val);
-            else for (int i = 0; i < KB_N; i++) if (!_stricmp(key, g_kbn[i])) c->kb_vk[i] = parse_vk(val);
+            else for (int i = 0; i < KB_N; i++) if (!_stricmp(key, g_kbn[i])) c->kb_vk[i] = parse_vk(val, g_kbn[i], c->kb_vk[i]);
         } else if (sect == 5) {
             int b = parse_pro_btn(key), ok = 0;
             if (b >= 0 && b < 16) {
@@ -541,6 +576,36 @@ static void make_dirs(const char *file) {
     snprintf(b, sizeof b, "%s", file);
     for (char *p = b + 3; *p; p++) if (*p == '\\' || *p == '/') { *p = 0; CreateDirectoryA(b, NULL); *p = '\\'; }
 }
+static int has_section(const char *text, const char *name) {
+    size_t nl = strlen(name);
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) text += 3;
+    for (const char *p = text; *p; ) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '[' && !_strnicmp(p + 1, name, nl) && p[1 + nl] == ']') return 1;
+        while (*p && *p != '\n') p++;
+        if (*p == '\n') p++;
+    }
+    return 0;
+}
+static void cfg_ensure_keyboard_section(const char *path) {      /* a partial file written by the launcher / RecompLauncher before first run lacks [keyboard] */
+    size_t len = 0;
+    char *text = read_file(path, &len);
+    if (!text) return;
+    if (!has_section(text, "keyboard")) {
+        FILE *f = fopen(path, "ab");
+        if (f) {
+            if (len && text[len - 1] != '\n') fwrite("\r\n", 1, 2, f);
+            for (int k = has_section(text, "players"); k < 2; k++) {     /* only the missing sections: a second [players] or [controller], read last, would undo the user's */
+                const char *sec = strstr(g_default_ini, k ? "\r\n[keyboard]\r\n" : "\r\n[players]\r\n") + 2, *end = strstr(sec, "\r\n[");
+                fwrite("\r\n", 1, 2, f);
+                fwrite(sec, 1, end ? (size_t)(end - sec) : strlen(sec), f);
+            }
+            fclose(f);
+            say("nn::pad: added missing [keyboard] defaults to %s\n", path);
+        }
+    }
+    free(text);
+}
 static void cfg_load(int first) {                 /* lock held */
     static Cfg n;
     char *text;
@@ -550,6 +615,8 @@ static void cfg_load(int first) {                 /* lock held */
         make_dirs(g_cfg.path);
         FILE *f = fopen(g_cfg.path, "wb");
         if (f) { fwrite(g_default_ini, 1, strlen(g_default_ini), f); fclose(f); say("nn::pad: wrote the default %s\n", g_cfg.path); }
+    } else if (first && !getenv("SB_CONFIG")) {
+        cfg_ensure_keyboard_section(g_cfg.path);
     }
     cfg_defaults(&n);
     text = read_file(g_cfg.path, NULL);
@@ -617,6 +684,14 @@ static const char *type_name(int t) {
     static const char *const n[] = {"unknown", "standard", "Xbox 360", "Xbox One", "PS3", "PS4", "PS5", "Switch Pro", "Joy-Con left", "Joy-Con right", "Joy-Con pair", "GameCube"};
     return t >= 0 && t < (int)(sizeof n / sizeof n[0]) ? n[t] : "other";
 }
+static int dev_vid(const Dev *d) { return d->gp ? SDL_GetGamepadVendor(d->gp) : d->js ? SDL_GetJoystickVendor(d->js) : 0; }
+static int dev_pid(const Dev *d) { return d->gp ? SDL_GetGamepadProduct(d->gp) : d->js ? SDL_GetJoystickProduct(d->js) : 0; }
+static int is_steam_virtual_pad(const Dev *d) { return dev_vid(d) == 0x28de && dev_pid(d) == 0x11ff; }
+static int is_steam_deck_pad(const Dev *d) { return d->gp && dev_vid(d) == 0x28de && dev_pid(d) == 0x1205; }
+static int guid_pinned(const char *guid) {
+    for (int p = 0; p < 8; p++) if (g_cfg.pguid[p][0] && !_stricmp(g_cfg.pguid[p], guid)) return 1;
+    return 0;
+}
 static void dev_add(SDL_JoystickID id) {
     Dev *d = NULL;
     for (int i = 0; i < MAXDEV && !d; i++) if (!g_dev[i].used) d = &g_dev[i];
@@ -638,6 +713,23 @@ static void dev_add(SDL_JoystickID id) {
         d->has_accel = SDL_GamepadHasSensor(d->gp, SDL_SENSOR_ACCEL); d->has_gyro = SDL_GamepadHasSensor(d->gp, SDL_SENSOR_GYRO);
         if (d->has_accel) SDL_SetGamepadSensorEnabled(d->gp, SDL_SENSOR_ACCEL, true);
         if (d->has_gyro) SDL_SetGamepadSensorEnabled(d->gp, SDL_SENSOR_GYRO, true);
+    }
+    /* When both Steam Virtual Gamepad (0x28de:0x11ff, no IMU) and the physical Steam Deck (0x28de:0x1205, with IMU)
+     * are visible to SDL3, keep only the physical Steam Deck so it owns player 1 with native gyro and no phantom 2P. */
+    if (is_steam_virtual_pad(d) && !guid_pinned(d->guid)) {
+        for (int i = 0; i < MAXDEV; i++) if (&g_dev[i] != d && g_dev[i].used && !g_dev[i].ignored && is_steam_deck_pad(&g_dev[i])) {
+            d->ignored = 1;
+            say("nn::pad: ignored \"%s\" %s (physical Steam Deck already connected)\n", d->name, d->guid);
+            if (d->gp) SDL_CloseGamepad(d->gp); else SDL_CloseJoystick(d->js);
+            d->gp = NULL; d->js = NULL;
+            return;
+        }
+    } else if (is_steam_deck_pad(d)) {
+        for (int i = 0; i < MAXDEV; i++) if (&g_dev[i] != d && g_dev[i].used && !g_dev[i].ignored && is_steam_virtual_pad(&g_dev[i]) && !guid_pinned(g_dev[i].guid)) {
+            say("nn::pad: replacing \"%s\" (slot %d) with physical Steam Deck \"%s\"\n", g_dev[i].name, g_dev[i].slot + 1, d->name);
+            if (g_dev[i].gp) SDL_CloseGamepad(g_dev[i].gp); else if (g_dev[i].js) SDL_CloseJoystick(g_dev[i].js);
+            g_dev[i].gp = NULL; g_dev[i].js = NULL; g_dev[i].slot = -1; g_dev[i].ignored = 1;
+        }
     }
     d->wireless = SDL_GetJoystickConnectionState(d->js) == SDL_JOYSTICK_CONNECTION_WIRELESS;
     d->slot = assign_slot(d);
@@ -661,27 +753,89 @@ static void reassign_all(void) {                  /* [players] changed in the fi
         say("nn::pad: \"%s\" -> player %d\n", g_dev[i].name, g_dev[i].slot + 1);
     }
 }
-static void poll_devices(void) {                  /* lock held */
-    int n = 0;
+#define RUMBLE_MIN_MS   40                        /* <= 25 Hz: avoids flooding synchronous HIDAPI Steam Deck USB EP0 rumble reports */
+#define RUMBLE_SURGE_MS   12                      /* a big upward jump goes out sooner: a hit whose small ramp-in started the motors would else lose its peak in the 40 ms window */
+#define RUMBLE_SURGE_STEP 8192                    /* ~12.5% of 65535 up on either motor */
+#define RUMBLE_DEADBAND 512                       /* ~0.8% of 65535: skip tiny waveform jitter while motors are already running */
+static int rumble_diff(Uint16 a, Uint16 b) { return a > b ? (int)(a - b) : (int)(b - a); }
+static int rumble_surge(Uint16 rl, Uint16 rh, Uint16 prev_l, Uint16 prev_h) {
+    return (int)rl - (int)prev_l >= RUMBLE_SURGE_STEP || (int)rh - (int)prev_h >= RUMBLE_SURGE_STEP;
+}
+static void dev_rumble_send(Dev *d, Uint16 rl, Uint16 rh, ULONGLONG now) {     /* lock held */
+    d->rl = rl; d->rh = rh; d->rpend = 0; d->rsent = now;
+    if (d->gp) SDL_RumbleGamepad(d->gp, rl, rh, rl || rh ? 30000 : 0);
+    else if (d->js) SDL_RumbleJoystick(d->js, rl, rh, rl || rh ? 30000 : 0);
+}
+static void dev_rumble_flush(Dev *d, ULONGLONG now) {                          /* lock held */
+    if (!d->rpend || (!d->gp && !d->js) || g_cfg.input == 1) return;
+    Uint16 rl = d->rwant_l, rh = d->rwant_h;
+    ULONGLONG dt = now >= d->rsent ? now - d->rsent : 0;
+    if (dt < (rumble_surge(rl, rh, d->rl, d->rh) ? RUMBLE_SURGE_MS : RUMBLE_MIN_MS)) return;
+    int active = rl || rh, was = d->rl || d->rh;
+    if (!active && !was) { d->rpend = 0; return; }
+    if (active && was && rumble_diff(rl, d->rl) < RUMBLE_DEADBAND && rumble_diff(rh, d->rh) < RUMBLE_DEADBAND) {
+        if (dt > 20000) dev_rumble_send(d, rl, rh, now);
+        else d->rpend = 0;
+        return;
+    }
+    dev_rumble_send(d, rl, rh, now);
+}
+static uint64_t dev_buttons(const Dev *d);
+static void poll_devices(int scan_hotplug) {      /* lock held */
+    ULONGLONG now = GetTickCount64();
     SDL_UpdateJoysticks();
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
-    SDL_JoystickID *ids = SDL_GetJoysticks(&n);
-    for (int i = 0; i < MAXDEV; i++) {
-        int alive = 0;
-        if (!g_dev[i].used) continue;
-        for (int k = 0; k < n && ids; k++) if (ids[k] == g_dev[i].id) alive = 1;
-        if (!alive) dev_remove(&g_dev[i]);
+    int any_dev = 0;
+    for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && !g_dev[i].ignored) { any_dev = 1; break; }
+    if (scan_hotplug || !any_dev || now - g_last_scan_ms >= 250) {
+        int n = 0;
+        g_last_scan_ms = now;
+        SDL_JoystickID *ids = SDL_GetJoysticks(&n);
+        for (int i = 0; i < MAXDEV; i++) {
+            int alive = 0;
+            if (!g_dev[i].used) continue;
+            for (int k = 0; k < n && ids; k++) if (ids[k] == g_dev[i].id) alive = 1;
+            if (!alive) dev_remove(&g_dev[i]);
+        }
+        for (int k = 0; k < n && ids; k++) {
+            int have = 0;
+            for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && g_dev[i].id == ids[k]) have = 1;
+            if (!have) dev_add(ids[k]);
+        }
+        SDL_free(ids);
+        for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && !g_dev[i].ignored && g_dev[i].slot < 0) {      /* a slot may have been freed */
+            g_dev[i].slot = assign_slot(&g_dev[i]);
+            if (g_dev[i].slot >= 0) { remember(g_dev[i].guid, g_dev[i].slot); apply_player_index(&g_dev[i]); say("nn::pad: \"%s\" -> player %d\n", g_dev[i].name, g_dev[i].slot + 1); }
+        }
     }
-    for (int k = 0; k < n && ids; k++) {
-        int have = 0;
-        for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && g_dev[i].id == ids[k]) have = 1;
-        if (!have) dev_add(ids[k]);
+    if (!slot_taken(0) && !g_cfg.pnone[0] && !g_cfg.pguid[0][0] && (g_kb_slot != 0 || g_kb_shared)) {
+        if (!g_p1_empty) {
+            g_p1_empty = 1;
+            for (int i = 0; i < MAXDEV; i++) {
+                Dev *d = &g_dev[i];
+                if (d->used && !d->ignored && d->slot > 0 && !d->dropped) d->handover_btn = dev_buttons(d);
+            }
+        } else {
+            for (int i = 0; i < MAXDEV; i++) {
+                Dev *d = &g_dev[i];
+                if (!d->used || d->ignored || d->slot <= 0 || d->dropped) continue;
+                if (g_cfg.pguid[d->slot][0] && !_stricmp(g_cfg.pguid[d->slot], d->guid)) continue;      /* pinned to its slot */
+                uint64_t btn = dev_buttons(d);
+                uint64_t newly = btn & ~d->handover_btn;
+                d->handover_btn = btn;
+                if (!newly) continue;
+                say("nn::pad: player 1 has no pad; \"%s\" pressed a button: player %d -> player 1\n", d->name, d->slot + 1);
+                if (d->rl || d->rh) dev_rumble_send(d, 0, 0, now);
+                d->rpend = 0;
+                d->slot = 0; remember(d->guid, 0); apply_player_index(d);
+                g_p1_empty = 0;
+                break;
+            }
+        }
+    } else {
+        g_p1_empty = 0;
     }
-    SDL_free(ids);
-    for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && !g_dev[i].ignored && g_dev[i].slot < 0) {      /* a slot may have been freed */
-        g_dev[i].slot = assign_slot(&g_dev[i]);
-        if (g_dev[i].slot >= 0) { remember(g_dev[i].guid, g_dev[i].slot); apply_player_index(&g_dev[i]); say("nn::pad: \"%s\" -> player %d\n", g_dev[i].name, g_dev[i].slot + 1); }
-    }
+    for (int i = 0; i < MAXDEV; i++) if (g_dev[i].used && !g_dev[i].ignored) dev_rumble_flush(&g_dev[i], now);
 }
 static void check_config(int force) {             /* lock held */
     ULONGLONG now = GetTickCount64();
@@ -708,7 +862,7 @@ int nnpad_init(void) {
     if (!SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_JOYSTICK | SDL_INIT_EVENTS)) { printf("nn::pad: SDL_Init failed: %s\n", SDL_GetError()); unlock(); return 0; }
     SDL_SetJoystickEventsEnabled(false); SDL_SetGamepadEventsEnabled(false);       /* state is read directly; events would only fill a queue */
     g_sdl_ok = 1;
-    poll_devices();
+    poll_devices(1);
     say("nn::pad: SDL %d.%d.%d ready (no video); %s\n", SDL_GetVersion() / 1000000, SDL_GetVersion() / 1000 % 1000, SDL_GetVersion() % 1000, g_cfg.path);
     unlock();
     return 1;
@@ -717,10 +871,10 @@ void nnpad_poll(int force) {
     LARGE_INTEGER t;
     if (!g_sdl_ok) return;
     QueryPerformanceCounter(&t);
-    if (!force && (t.QuadPart - g_last_poll.QuadPart) * 1000 < g_qpf.QuadPart) return;
+    if (!force && (t.QuadPart - g_last_poll.QuadPart) * 250 < g_qpf.QuadPart) return;      /* 4 ms (250 Hz): matches Steam Deck HID cadence and cuts SDL_UpdateJoysticks contention */
     lock();
     g_last_poll = t;
-    poll_devices();
+    if (g_cfg.input != 1) poll_devices(force);
     check_config(force);
     unlock();
 }
@@ -795,13 +949,11 @@ static void sensors(const Dev *d, NnPadState *o) {
     o->accel[0] = -a[0] / SDL_STANDARD_GRAVITY; o->accel[1] = a[1] / SDL_STANDARD_GRAVITY; o->accel[2] = -a[2] / SDL_STANDARD_GRAVITY;
     o->gyro[0] = -g[0] / 6.2831853f; o->gyro[1] = g[1] / 6.2831853f; o->gyro[2] = -g[2] / 6.2831853f;
 }
-static void dev_state_raw(Dev *d, NnPadState *o) {        /* lock held: hardware + layout + [device] mapping, before [controller] remap */
-    float dz = EFF(d, dz), outer = EFF(d, outer), trig = EFF(d, trig);
+static uint64_t dev_buttons(const Dev *d) {               /* lock held */
+    float trig = EFF(d, trig);
     const DevCfg *dc = dev_cfg(d);
     int labels = eff_layout(d);
-    float v[4];
-    memset(o, 0, sizeof *o);
-    o->wired = !d->wireless;
+    uint64_t buttons = 0;
     for (int b = 0; b < 16; b++) {
         Src s[4]; int n;
         if (dc && dc->nmap[b] >= 0) { n = dc->nmap[b]; memcpy(s, dc->map[b], sizeof s); } else n = def_map(d, labels, b, s);
@@ -809,9 +961,18 @@ static void dev_state_raw(Dev *d, NnPadState *o) {        /* lock held: hardware
             float x = src_val(d, s[k]);
             int axis = s[k].kind == SK_AXP || s[k].kind == SK_AXN || s[k].kind == SK_AXF;
             float thr = axis && (b == 8 || b == 9 || (!s[k].raw && s[k].idx >= 4)) ? trig : 0.5f;
-            if (x > 0 && x >= thr) o->buttons |= 1ull << b;
+            if (x > 0 && x >= thr) buttons |= 1ull << b;
         }
     }
+    return buttons;
+}
+static void dev_state_raw(Dev *d, NnPadState *o) {        /* lock held: hardware + layout + [device] mapping, before [controller] remap */
+    float dz = EFF(d, dz), outer = EFF(d, outer);
+    const DevCfg *dc = dev_cfg(d);
+    float v[4];
+    memset(o, 0, sizeof *o);
+    o->wired = !d->wireless;
+    o->buttons = dev_buttons(d);
     for (int i = 0; i < 4; i++) {
         Src s;
         v[i] = stick_src(d, i, &s) ? src_val(d, s) : 0;
@@ -853,22 +1014,26 @@ uint64_t nnpad_remap_buttons(uint64_t raw) {
 }
 int nnpad_present(int player) {
     int r = 0;
-    if (!g_sdl_ok || player < 0 || player > 7 || g_cfg.input == 1) return 0;          /* [Recomps#1] input = keyboard: no pads */
+    if (!g_sdl_ok || player < 0 || player > 7) return 0;
     nnpad_poll(0);
     lock();
-    Dev *d = dev_of(player);
-    if (d && d->dropped) { NnPadState s; dev_state_raw(d, &s); if (s.buttons) d->dropped = 0; }
-    r = d && !d->dropped;
+    if (g_cfg.input != 1) {          /* [Recomps#1] input = keyboard: no pads (config reload still runs above) */
+        Dev *d = dev_of(player);
+        if (d && d->dropped) { NnPadState s; dev_state_raw(d, &s); if (s.buttons) d->dropped = 0; }
+        r = d && !d->dropped;
+    }
     unlock();
     return r;
 }
 int nnpad_get(int player, NnPadState *out) {
     int r = 0;
-    if (!g_sdl_ok || player < 0 || player > 7 || g_cfg.input == 1) return 0;          /* [Recomps#1] input = keyboard */
+    if (!g_sdl_ok || player < 0 || player > 7) return 0;
     nnpad_poll(0);
     lock();
-    Dev *d = dev_of(player);
-    if (d && !d->dropped) { dev_state(d, out); r = 1; }
+    if (g_cfg.input != 1) {          /* [Recomps#1] input = keyboard (config reload still runs above) */
+        Dev *d = dev_of(player);
+        if (d && !d->dropped) { dev_state(d, out); r = 1; }
+    }
     unlock();
     return r;
 }
@@ -885,7 +1050,7 @@ int nnpad_get_raw(int player, NnPadState *out) {
 void nnpad_disconnect(int player) {
     Dev *d;
     lock();
-    if ((d = dev_of(player)) != NULL) { d->dropped = 1; if (d->gp) SDL_RumbleGamepad(d->gp, 0, 0, 0); d->rl = d->rh = 0; }
+    if ((d = dev_of(player)) != NULL) { d->dropped = 1; if (d->gp) SDL_RumbleGamepad(d->gp, 0, 0, 0); d->rl = d->rh = 0; d->rpend = 0; }
     unlock();
 }
 void nnpad_rumble(int player, float low, float high) {
@@ -896,10 +1061,19 @@ void nnpad_rumble(int player, float low, float high) {
         float s = eff_rumble(d) ? EFF(d, rstr) : 0.0f;
         float l = low * s, h = high * s;
         Uint16 rl = (Uint16)(l >= 1 ? 65535 : l <= 0 ? 0 : (int)(l * 65535.0f)), rh = (Uint16)(h >= 1 ? 65535 : h <= 0 ? 0 : (int)(h * 65535.0f));
-        ULONGLONG now = GetTickCount64();
-        if (rl != d->rl || rh != d->rh || ((rl || rh) && now - d->rsent > 20000)) {
-            d->rl = rl; d->rh = rh; d->rsent = now;
-            if (d->gp) SDL_RumbleGamepad(d->gp, rl, rh, rl || rh ? 30000 : 0); else SDL_RumbleJoystick(d->js, rl, rh, rl || rh ? 30000 : 0);
+        ULONGLONG now = GetTickCount64(), dt = now >= d->rsent ? now - d->rsent : 0;
+        int active = rl || rh, was = d->rl || d->rh;
+        if (!active) {
+            d->rpend = 0;
+            if (was) dev_rumble_send(d, 0, 0, now);                                    /* stop immediately */
+        } else if (!was || dt > 20000) {
+            dev_rumble_send(d, rl, rh, now);                                           /* start from rest or keep-alive immediately */
+        } else if (dt >= RUMBLE_MIN_MS || (dt >= RUMBLE_SURGE_MS && rumble_surge(rl, rh, d->rl, d->rh))) {
+            if (rumble_diff(rl, d->rl) >= RUMBLE_DEADBAND || rumble_diff(rh, d->rh) >= RUMBLE_DEADBAND)
+                dev_rumble_send(d, rl, rh, now);
+            else d->rpend = 0;
+        } else {
+            d->rwant_l = rl; d->rwant_h = rh; d->rpend = 1;                            /* coalesce rapid HD-rumble updates until the window elapses */
         }
     }
     unlock();
@@ -1043,6 +1217,28 @@ int nnpad_layout_set(const char *val) {
     unlock();
     return ok;
 }
+/* [storybook] deadzone ([general] stick dead zone), the same way; a [device] deadzone still wins for its pad */
+const char *nnpad_deadzone_setting(void) {
+    static char buf[16];
+    lock();
+    if (!g_cfg.path[0]) cfg_load(1);
+    float dz = g_cfg.def.dz;
+    if (fabsf(dz * 100.0f - roundf(dz * 100.0f)) < 1e-3f) snprintf(buf, sizeof buf, "%.2f", dz);
+    else snprintf(buf, sizeof buf, "%.4g", (double)dz);
+    unlock();
+    return buf;
+}
+int nnpad_deadzone_set(const char *val) {
+    if (!val || !val[0]) return 0;
+    char *e = NULL;
+    float dz = strtof(val, &e);
+    if (e == val || *e || !isfinite(dz) || dz < 0.0f || dz > 0.90f) return 0;
+    lock();
+    int ok = cfg_key_set("deadzone", val);
+    if (ok) g_cfg.def.dz = dz;
+    unlock();
+    return ok;
+}
 const char *nnpad_mouse_cam_setting(void) {
     lock(); if (!g_cfg.path[0]) cfg_load(1); const char *s = g_cfg.mouse_cam ? "on" : "off"; unlock();
     return s;
@@ -1097,17 +1293,24 @@ int nnpad_button_prompts(void) {
         if (!best) best = d;
     }
     int t = best ? best->gtype : SDL_GAMEPAD_TYPE_UNKNOWN;
+    SDL_GamepadButtonLabel south = best ? SDL_GetGamepadButtonLabel(best->gp, SDL_GAMEPAD_BUTTON_SOUTH) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
     unlock();
     switch (t) {
     case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return 2;
     case SDL_GAMEPAD_TYPE_XBOX360: case SDL_GAMEPAD_TYPE_XBOXONE: return 3;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+    case SDL_GAMEPAD_TYPE_GAMECUBE: return 1;
     default:
         if (!best) {      /* [storybook] no pad seen yet (one can connect late): RecompLauncher's word for the one plugged in */
             const char *rl = getenv("RECOMPLAUNCHER_PAD");
             if (rl && !_stricmp(rl, "playstation")) return 2;
             if (rl && !_stricmp(rl, "xbox")) return 3;
+            return nnpad_keyboard_player() < 0 ? 1 : 4;      /* no pad: the keyboard is what there is, if it is on */
         }
-        return best || nnpad_keyboard_player() < 0 ? 1 : 4;      /* no pad: the keyboard is what there is, if it is on */
+        if (south == SDL_GAMEPAD_BUTTON_LABEL_CROSS) return 2;
+        if (south == SDL_GAMEPAD_BUTTON_LABEL_A) return 3;         /* Steam Deck, Steam Virtual Gamepad and generic A-south pads */
+        return 1;
     }
 }
 /* [Recomps#1] finding 148: do player 1's face buttons go by printed letter, A being the bottom button (Xbox A, PlayStation
@@ -1184,6 +1387,32 @@ int nnpad_kb_bind_key(int idx, int vk, int clear_conflicts) {
         }
     }
     ok &= kb_set_locked(idx, vk);
+    unlock();
+    return ok;
+}
+/* [storybook] the PC panel's two boxes a row: vk into box col (0 first, 1 second) of binding idx, the other box kept. A key
+ * already in the row's other box swaps places; one that another binding has is taken from it (as nnpad_kb_bind_key); vk 0
+ * empties the box, and a second key left alone moves up. */
+int nnpad_kb_bind_col(int idx, int col, int vk) {
+    if (idx < 0 || idx >= KB_N || (col != 0 && col != 1)) return 0;
+    vk &= 0xff;
+    lock(); if (!g_cfg.path[0]) cfg_load(1);
+    int cur = g_cfg.kb_vk[idx], p = cur & 0xff, s = (cur >> 8) & 0xff, ok = 1, next;
+    if (!vk) next = col ? p : s;
+    else if ((col ? s : p) == vk) next = cur;
+    else if ((col ? p : s) == vk) next = col ? (s ? s | vk << 8 : vk) : vk | p << 8;
+    else {
+        for (int j = 0; j < KB_N; j++) {
+            if (j == idx) continue;
+            int v = g_cfg.kb_vk[j], k1 = v & 0xff, k2 = (v >> 8) & 0xff;
+            if (k1 != vk && k2 != vk) continue;
+            if (k1 == vk) k1 = 0;
+            if (k2 == vk) k2 = 0;
+            ok &= kb_set_locked(j, k1 | k2 << 8);
+        }
+        next = col ? (p ? p | vk << 8 : vk) : vk | s << 8;
+    }
+    if (next != cur) ok &= kb_set_locked(idx, next);
     unlock();
     return ok;
 }
@@ -1546,6 +1775,17 @@ int nnpad_selftest(const NnHidHooks *h) {
         check(st[0] == 0, "stick inside the dead zone (0.076 of travel) reads 0");
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 16384); settle(); h->state(0, &btn, st, &attr);
         check(st[0] > 12000 && st[0] < 20000, "half deflection rescaled past the dead zone: 0.5 -> ~0.45..0.6 of range");
+        {   /* deadzone: the panel's setter checks the range, writes [general] and applies live */
+            int dz_ok = !strcmp(nnpad_deadzone_setting(), "0.10") && !nnpad_deadzone_set("-0.05") && !nnpad_deadzone_set("0.95") && !nnpad_deadzone_set("abc");
+            SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 6553); settle(); h->state(0, &btn, st, &attr);      /* ~0.20 > 0.10 */
+            dz_ok = dz_ok && st[0] > 0;
+            dz_ok = dz_ok && nnpad_deadzone_set("0.25") && !strcmp(nnpad_deadzone_setting(), "0.25");
+            settle(); h->state(0, &btn, st, &attr);
+            dz_ok = dz_ok && st[0] == 0;                                                                                 /* 0.20 < 0.25 */
+            { size_t n = 0; char *t = read_file(g_cfg.path, &n); dz_ok = dz_ok && t && strstr(t, "deadzone = 0.25\r\n"); free(t); }
+            dz_ok = dz_ok && nnpad_deadzone_set("0.10") && !strcmp(nnpad_deadzone_setting(), "0.10");
+            check(dz_ok, "deadzone setting checks the range, writes [general] deadzone and takes effect live");
+        }
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFTX, 0);
         SDL_SetJoystickVirtualAxis(js[0], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 10000 * 2 - 32768); settle(); h->state(0, &btn, st, &attr);
         check((btn >> 8 & 1) == 0, "left trigger at 0.305 (below the 0.33 threshold): no ZL");
@@ -1564,6 +1804,18 @@ int nnpad_selftest(const NnHidHooks *h) {
         check(g_vj[0].calls > 0 && near_(g_vj[0].lo, 32767, 2) && near_(g_vj[0].hi, 16383, 2), "rumble: the game's low band 0.5 / high band 0.25 reach the pad as 32767 / 16383");
         h->vibrate(0, 0, 0);
         check(g_vj[0].lo == 0 && g_vj[0].hi == 0, "rumble stop reaches the pad");
+        {   /* a small ramp-in starts the motors, the big jump right after is held, then goes out at RUMBLE_SURGE_MS, not 40 ms */
+            int c0 = g_vj[0].calls;
+            h->vibrate(0, 0.02f, 0.0f);
+            int started = g_vj[0].calls == c0 + 1;
+            h->vibrate(0, 0.85f, 0.60f);
+            int held = g_vj[0].calls == c0 + 1;
+            Sleep(RUMBLE_SURGE_MS + 6);
+            nnpad_poll(1);
+            int surged = g_vj[0].calls == c0 + 2 && near_(g_vj[0].lo, (int)(0.85f * 65535.0f), 4) && near_(g_vj[0].hi, (int)(0.60f * 65535.0f), 4);
+            h->vibrate(0, 0, 0);
+            check(started && held && surged && g_vj[0].lo == 0, "rumble surge: a big upward jump after a small ramp-in reaches the pad after RUMBLE_SURGE_MS");
+        }
         float a[3] = {9, 9, 9}, g[3] = {9, 9, 9}; int rest = 0;
         float acc[3] = {0, 0, SDL_STANDARD_GRAVITY}, gy[3] = {0, 0, 0};
         SDL_SendJoystickVirtualSensorData(js[0], SDL_SENSOR_ACCEL, SDL_GetTicksNS(), acc, 3);
@@ -1594,13 +1846,25 @@ int nnpad_selftest(const NnHidHooks *h) {
               "default keys (Storybook controllers.ini): each bound key / mouse button gives exactly its Pro bit; ZR = LMB/O, R = RMB/U, L = Q, A = Space/Enter");
         /* vk <-> name round-trip */
         {
-            static const int vks[] = {'W', '1', VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2, VK_LSHIFT, VK_LCONTROL, VK_SPACE, VK_RETURN, VK_BACK, VK_TAB, VK_ESCAPE, VK_DELETE, VK_F1 + 4, VK_OEM_1, 0};
+            static const int vks[] = {'W', '1', VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2, VK_LSHIFT, VK_LCONTROL, VK_SPACE, VK_RETURN, VK_BACK, VK_TAB, VK_ESCAPE, VK_DELETE, VK_F1 + 4, VK_OEM_1, VK_OEM_PLUS, VK_OEM_MINUS,
+                                     VK_NUMPAD0 + 4, VK_ADD, VK_SUBTRACT, VK_MULTIPLY, VK_DIVIDE, VK_DECIMAL, 0x14, 0};
             int rt = 1;
             for (size_t i = 0; i < sizeof vks / sizeof vks[0]; i++) {
                 char nm[24]; nnpad_vk_name(vks[i], nm, sizeof nm);
                 if (nnpad_key_vk(nm) != vks[i]) { rt = 0; printf("    vk round-trip %d -> %s -> %d\n", vks[i], nm, nnpad_key_vk(nm)); }
             }
             check(rt, "nnpad_vk_name <-> nnpad_key_vk round-trip for letters, mouse, modifiers, nav, punctuation, none");
+        }
+        {   /* numpad operators and PLUS / MINUS by name; a line of unknown names keeps the old key, "none" still unbinds */
+            ok = nnpad_key_vk("+") == VK_OEM_PLUS && nnpad_key_vk("PLUS") == VK_OEM_PLUS && nnpad_key_vk("EQUALS") == VK_OEM_PLUS && nnpad_key_vk("MINUS") == VK_OEM_MINUS &&
+                 nnpad_key_vk("NUMPLUS") == VK_ADD && nnpad_key_vk("NUMADD") == VK_ADD && nnpad_key_vk("NUM+") == VK_ADD &&
+                 nnpad_key_vk("NUMMINUS") == VK_SUBTRACT && nnpad_key_vk("NUMSUB") == VK_SUBTRACT && nnpad_key_vk("NUM-") == VK_SUBTRACT &&
+                 nnpad_key_vk("NUMMUL") == VK_MULTIPLY && nnpad_key_vk("NUMDIV") == VK_DIVIDE && nnpad_key_vk("NUMDOT") == VK_DECIMAL &&
+                 nnpad_key_vk("NUMPAD4") == VK_NUMPAD0 + 4 && nnpad_key_vk("KP_MINUS") == VK_SUBTRACT && nnpad_key_vk("NUM4") == VK_NUMPAD0 + 4 &&
+                 nnpad_key_vk("NUM12") == 0 && nnpad_key_vk("*") == 0;
+            ok = ok && parse_vk("NOTAKEY", NULL, 'X') == 'X' && parse_vk("NOTAKEY, F", NULL, 'X') == 'F' && parse_vk("none", NULL, 'X') == 0 &&
+                 parse_vk("E, NUMPLUS", NULL, 0) == ('E' | VK_ADD << 8);
+            check(ok, "numpad operators, PLUS / MINUS and + parse; a line of unknown key names keeps the old key, none unbinds");
         }
         h->key('W', 1); h->state(0, &btn, st, &attr);
         check(st[0] == 0 && st[1] == 32767 && (btn >> 17 & 1), "W: left stick full up (Cereza, and stick-as-button bit)");
@@ -1653,6 +1917,18 @@ int nnpad_selftest(const NnHidHooks *h) {
             ok = ok && nnpad_kb_vk(6) == 0 && nnpad_kb_vk(8) == VK_LSHIFT;
             ok = ok && nnpad_kb_reset() && nnpad_kb_vk(6) == 'Q' && nnpad_kb_vk(8) == KB2(VK_LSHIFT, 'E') && !nnpad_mouse_cfg(NULL, NULL);
             check(ok, "keyboard remap API: nnpad_kb_bind_key clears conflicts, unbinds to none, persists to controllers.ini, nnpad_kb_reset restores defaults");
+        }
+        {   /* the panel's two boxes (defaults: B = BACKSPACE, V; ZL = LSHIFT, E; L = Q) */
+            ok = nnpad_kb_bind_col(1, 1, 'G') && nnpad_kb_vk(1) == KB2(VK_BACK, 'G');                     /* second box only */
+            ok = ok && nnpad_kb_bind_col(1, 0, 'G') && nnpad_kb_vk(1) == KB2('G', VK_BACK);               /* the row's other key: they swap */
+            ok = ok && nnpad_kb_bind_col(1, 1, 'E') && nnpad_kb_vk(1) == KB2('G', 'E') && nnpad_kb_vk(8) == VK_LSHIFT;      /* taken from ZL */
+            ok = ok && nnpad_kb_bind_col(1, 0, 0) && nnpad_kb_vk(1) == 'E';                              /* first box emptied: E moves up */
+            ok = ok && nnpad_kb_bind_col(6, 1, 'Z') && nnpad_kb_vk(6) == KB2('Q', 'Z') && nnpad_kb_bind_col(6, 1, 0) && nnpad_kb_vk(6) == 'Q';
+            h->key('E', 1); h->state(0, &btn, st, &attr); ok = ok && (btn & 0xffff) == 1ull << 1; h->key('E', 0);
+            lock(); cfg_load(0); unlock();
+            ok = ok && nnpad_kb_vk(1) == 'E' && nnpad_kb_vk(8) == VK_LSHIFT;
+            ok = ok && nnpad_kb_reset() && nnpad_kb_vk(1) == KB2(VK_BACK, 'V') && nnpad_kb_vk(8) == KB2(VK_LSHIFT, 'E');
+            check(ok, "keyboard remap, two boxes a row: one box set, swaps within the row, a key taken from another binding, an emptied first box");
         }
         /* rebinding from the file, reloaded while running */
         Sleep(1100);
@@ -1836,6 +2112,19 @@ int nnpad_selftest(const NnHidHooks *h) {
             SDL_SetJoystickVirtualAxis(rj, 0, 0); SDL_SetJoystickVirtualAxis(rj, 1, 0);
         }
         SDL_CloseJoystick(rj); SDL_DetachVirtualJoystick(rid);
+    }
+
+    /* ---- a hand-edited file with [players] but no [keyboard] */
+    {
+        char tp[MAX_PATH];
+        snprintf(tp, sizeof tp, "%s.partial", path);
+        write_text(tp, "[general]\r\n[players]\r\nplayer1 = 03000000efbe00006d04000000000000\r\n\r\n[controller]\r\nA = B\r\n");
+        cfg_ensure_keyboard_section(tp);
+        char *t = read_file(tp, NULL);
+        int heads = 0;
+        for (const char *q = t; q && (q = strstr(q, "\n[")); q++) heads++;      /* [players], [controller], then the added [keyboard] */
+        check(t && has_section(t, "keyboard") && heads == 3, "missing [keyboard] added alone: no second [players] or [controller] to undo the user's");
+        free(t); DeleteFileA(tp);
     }
 
     /* ---- clean up */

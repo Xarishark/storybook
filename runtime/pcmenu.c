@@ -60,11 +60,12 @@ void display_vsync_apply(void);                            /* display.c */
 int display_window_apply(void);
 void display_quit(void);                                   /* the window's close, asked from here */
 void display_mouse_want(int on);
+int display_mouse_wheel_take(void);                        /* the wheel's notches since the last call, up > 0 */
 
-/* A_PROMPTS..A_LAYOUT, A_MCAM..A_PAD_RESET: keys of controllers.ini. A_PAGE_*: subpages for Keyboard & Mouse and Controller remapping. A_QUIT: ends the game. */
+/* A_PROMPTS..A_DEADZONE, A_MCAM..A_PAD_RESET: keys of controllers.ini. A_PAGE_*: subpages for Keyboard & Mouse and Controller remapping. A_QUIT: ends the game. */
 enum {
     A_LIVE, A_CUT, A_VSYNC, A_WINDOW, A_SIZE, A_SCALE, A_RESTART,
-    A_PROMPTS, A_LAYOUT, A_PAGE_KB, A_PAGE_PAD, A_QUIT,
+    A_PROMPTS, A_LAYOUT, A_DEADZONE, A_PAGE_KB, A_PAGE_PAD, A_QUIT,
     A_MCAM, A_MSENS, A_MINV, A_KB_BIND, A_KB_RESET,
     A_PAD_BIND, A_PAD_RESET
 };
@@ -75,7 +76,7 @@ typedef struct {
     const char *val[ROW_VALUES], *name[ROW_VALUES];
     int page, slot;                                        /* page: 0 Main, 1 Keyboard & Mouse, 2 Controller; slot: KB_N idx or Pro button 0..15 */
 } Row;
-#define KB_ROW(key, label, slot) {key, label, "Enter or click to bind a key or mouse button. Del or right-click unbinds. Saved to controllers.ini.", NULL, NULL, A_KB_BIND, 0, {0}, {0}, 1, slot}
+#define KB_ROW(key, label, slot) {key, label, "Two keys an action: Left / Right or the pointer picks a box, Enter or a click binds a key or mouse button there, Del or right-click empties it.", NULL, NULL, A_KB_BIND, 0, {0}, {0}, 1, slot}
 #define PAD_ROW(key, label, slot) {key, label, "A / Enter to press a controller button (swaps if used), Left / Right to cycle, Del / X / right-click to unbind.", NULL, NULL, A_PAD_BIND, 0, {0}, {0}, 2, slot}
 static const Row k_rows[] = {
     {"window", "Display mode", "Windowed: a window of the size below. Borderless and fullscreen cover the monitor the window is on.", NULL, "windowed", A_WINDOW, 0,
@@ -89,9 +90,15 @@ static const Row k_rows[] = {
      {"60 fps", "90 fps", "120 fps", "144 fps", "165 fps", "180 fps", "240 fps", "360 fps", "480 fps", "720 fps", "960 fps"}, 0, 0},
     {"cutscene_fps", "Cutscene frame rate", "30 fps as on the console, or 60 fps when frame rate is 60. Above 60 fps cutscenes match the target frame rate.", "SB_CUTSCENE_FPS", "30", A_CUT, 0,
      {"30", "60"}, {"30 fps", "60 fps"}, 0, 0},
-    {"resolution_scale", "Internal resolution", "The size the game renders at, times its own. Applies when this panel closes. The first time away from 1.0 the game may stop for a while as its shaders are prepared.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
+    {"frame_time_overlay", "Performance overlay", "The frame rate and the frame time of the last second, at the top right of the picture.", NULL, "off", A_LIVE, 0,
+     {"off", "on"}, {"Off", "On"}, 0, 0},
+    {"audio_output", "Audio output", "Stereo: the game mixes down to two channels, as a console set to stereo. Surround: the game's own 5.1 mix goes to your sound device (fewer speakers get it mixed down). Applies at the next start.", "SB_AUDIO_CHANNELS", "stereo", A_RESTART, 0,
+     {"stereo", "surround"}, {"Stereo", "Surround (5.1)"}, 0, 0},
+    {"volume", "Volume", "The game's loudness. 100 % is the game's own level; above it the loudest passages can distort.", NULL, "100", A_LIVE, 0,
+     {"0", "25", "50", "75", "100", "125", "150", "175", "200"}, {"Muted", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "175 %", "200 %"}, 0, 0},
+    {"resolution_scale", "Internal resolution", "The picture's height: 900p (1600 \xC3\x97 900) is its own, 2160p is 4K; above 900p, Upscaling's quality modes draw a smaller scene. Applies when this panel closes. The first time away from 900p the game may stop a while for its shaders.", "SB_VK_SCALE", "1.0", A_SCALE, 0,
      {"0.4", "0.5", "0.6", "0.75", "0.8", "1.0", "1.2", "1.6", "2.0", "2.4", "3.0"},
-     {"0.4 \xC3\x97", "0.5 \xC3\x97", "0.6 \xC3\x97", "0.75 \xC3\x97", "0.8 \xC3\x97", "1.0 \xC3\x97", "1.2 \xC3\x97", "1.6 \xC3\x97", "2.0 \xC3\x97", "2.4 \xC3\x97", "3.0 \xC3\x97"}, 0, 0},
+     {"360p", "450p", "540p", "675p", "720p", "900p", "1080p", "1440p", "1800p", "2160p", "2700p"}, 0, 0},
     {"upscaler", "Upscaling", "Experimental. Native AA smooths edges over frames; Quality to Ultra Performance upscale a smaller scene. DLSS (Windows, Linux), FSR 4 and XeSS (Windows) need Get DLSS / Get FSR 4 / Get XeSS in the launcher's Upscaling settings, else FSR 3.1 runs. Applies when this panel closes.", "SB_UPSCALER", "off", A_SCALE, 0,
      {"off", "fsr3", "fsr3_quality", "fsr3_balanced", "fsr3_performance", "fsr3_ultra_performance", "dlaa", "dlss_quality", "dlss_balanced", "dlss_performance", "dlss_ultra_performance",
       "fsr4", "fsr4_quality", "fsr4_balanced", "fsr4_performance", "fsr4_ultra_performance", "xess", "xess_quality", "xess_balanced", "xess_performance", "xess_ultra_performance"},
@@ -117,6 +124,9 @@ static const Row k_rows[] = {
      {"auto", "playstation", "xbox", "switch", "keyboard"}, {"Auto", "PlayStation", "Xbox", "Switch", "Keyboard"}, 0, 0},
     {"layout", "Face buttons", "Which button is A, and so confirms. Nintendo: the right one. Xbox / PlayStation: the one marked A, or Cross. Menus, gameplay and prompts follow.", NULL, "auto", A_LAYOUT, 0,
      {"auto", "positional", "labels"}, {"Auto", "Nintendo", "Xbox / PlayStation"}, 0, 0},
+    {"deadzone", "Stick dead zone", "How far a stick moves before the game sees it, both sticks. Raise it if Cereza or Cheshire moves on its own.", NULL, "0.10", A_DEADZONE, 0,
+     {"0.00", "0.05", "0.10", "0.15", "0.20", "0.25", "0.30", "0.35", "0.40", "0.45", "0.50"},
+     {"0 %", "5 %", "10 %", "15 %", "20 %", "25 %", "30 %", "35 %", "40 %", "45 %", "50 %"}, 0, 0},
     {"kb_controls", "Keyboard & Mouse", "Rebind every key, mouse button and stick direction for Cereza and Cheshire. Saved to config/controllers.ini.", NULL, "open", A_PAGE_KB, 0,
      {"open"}, {"Configure"}, 0, 0},
     {"pad_controls", "Controller Buttons", "Remap any Switch controller button to another button or unbind it. Saved to config/controllers.ini.", NULL, "open", A_PAGE_PAD, 0,
@@ -196,6 +206,7 @@ static int g_quit_ask, g_reset_ask;                        /* two-press confirma
 static int g_page, g_scroll, g_page0_sel;                  /* 0 Main, 1 Keyboard & Mouse, 2 Controller; viewport scroll; saved Page 0 selection */
 static int g_sec, g_tab_x[3][2], g_tab_y[2];               /* Main's section shown (row_sec), and where its tabs were drawn (for clicks) */
 static int g_cap = -1, g_cap_armed;                        /* row index currently waiting for press-to-bind capture (-1 = none) */
+static int g_kb_col, g_cap_col, g_kb_split[NROW];          /* Keyboard & Mouse rows: the box chosen (0 first key, 1 second), the one a capture fills, where the boxes meet */
 static ULONGLONG g_cap_t;
 static char g_status[96];                                  /* transient confirmation note under the rows */
 static int g_fam, g_letter;                                /* the button names of the hints */
@@ -275,7 +286,7 @@ static void menu_init(void) {                              /* the first opening:
         if (r->apply == A_KB_BIND || r->apply == A_PAD_BIND || r->apply == A_KB_RESET || r->apply == A_PAD_RESET || r->apply == A_PAGE_KB || r->apply == A_PAGE_PAD || r->apply == A_QUIT) {
             g_shown[i] = 1; g_cur[i] = 0; g_start[i] = 0; g_lock_why[i] = 0; continue;
         }
-        int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_LAYOUT ||
+        int have = r->apply == A_SIZE || r->apply == A_PROMPTS || r->apply == A_LAYOUT || r->apply == A_DEADZONE ||
                    r->apply == A_MCAM || r->apply == A_MSENS || r->apply == A_MINV || gfx_ini_get(r->key, v, sizeof v);
         if (r->apply == A_WINDOW) { static const char *const w[3] = {"windowed", "borderless", "fullscreen"}; snprintf(v, sizeof v, "%s", w[o->window_mode]); have = 1; }      /* [storybook] what runs: Big Picture's borderless included (gfx_options.c) */
         else if (r->apply == A_SIZE) snprintf(v, sizeof v, "%dx%d", o->width, o->height);      /* SB_WINDOW included */
@@ -283,6 +294,7 @@ static void menu_init(void) {                              /* the first opening:
         else if (r->apply == A_CUT) snprintf(v, sizeof v, "%d", o->cutscene_fps == 60 ? 60 : 30);
         else if (r->apply == A_PROMPTS) snprintf(v, sizeof v, "%s", nnpad_prompts_setting());
         else if (r->apply == A_LAYOUT) snprintf(v, sizeof v, "%s", nnpad_layout_setting());
+        else if (r->apply == A_DEADZONE) snprintf(v, sizeof v, "%s", nnpad_deadzone_setting());
         else if (r->apply == A_MCAM) snprintf(v, sizeof v, "%s", nnpad_mouse_cam_setting());
         else if (r->apply == A_MINV) snprintf(v, sizeof v, "%s", nnpad_mouse_inv_setting());
         else if (r->apply == A_MSENS) nnpad_mouse_sens_setting(v, sizeof v);
@@ -337,7 +349,7 @@ static void layer_blend(int x, int y, float b, float g, float r, float a) {
     if (x < l->x0) l->x0 = x; if (y < l->y0) l->y0 = y; if (x + 1 > l->x1) l->x1 = x + 1; if (y + 1 > l->y1) l->y1 = y + 1;
 }
 static unsigned g_drawn_ver = ~0u, g_gen;
-static int g_row_y[NROW], g_row_h, g_row_x0[NROW], g_row_x1[NROW], g_val_x0[NROW], g_val_x1[NROW], g_close_r[4];
+static int g_row_y[NROW], g_row_h, g_row_x0[NROW], g_row_x1[NROW], g_val_x0[NROW], g_val_x1[NROW], g_close_r[4], g_sb_r[4];   /* sb_r: the scrollbar's click zone (w 0: none) */
 /* Palette in BGRA byte order {b, g, r} */
 typedef struct { uint8_t b, g, r; } Rgb;
 static const Rgb C_PAPER    = {227, 235, 238}, C_CREAM    = {239, 245, 247}, C_INK      = {110, 88, 70},
@@ -796,6 +808,10 @@ static const char *val_name(int i) {
         for (int b = 0; b < 16; b++) if (m & (1u << b)) o += (size_t)snprintf(buf + o, sizeof buf - o, "%s%s", o ? " / " : "", pad_name(b));
         return buf;
     }
+    if (g_cur[i] >= 0 && r->apply == A_SCALE && !strcmp(r->key, "resolution_scale") && gfx_options()->handheld) {      /* the names are docked heights; handheld scenes are 720 high (game_shim_eh.c sb_dims) */
+        snprintf(buf, sizeof buf, "%dp", (int)(atof(r->val[g_cur[i]]) * 720 + 0.5));
+        return buf;
+    }
     return g_cur[i] >= 0 ? r->name[g_cur[i]] : g_raw[i];
 }
 static int row_restart(int i) {
@@ -969,8 +985,11 @@ static void draw_panel_words(int W, int H, float s) {
             x += w + 18 * s;
         }
     }
-    else if (total > vis) snprintf(sub, sizeof sub, "Showing %d-%d of %d  \xC2\xB7  Del or right-click unbinds", g_scroll + 1, g_scroll + vis, total);
-    else snprintf(sub, sizeof sub, "Del or right-click unbinds  \xC2\xB7  Saved to controllers.ini");
+    else {
+        const char *del = g_page == 1 ? "Del or right-click empties a box" : "Del or right-click unbinds";     /* a key row keeps its other key */
+        if (total > vis) snprintf(sub, sizeof sub, "Showing %d-%d of %d  \xC2\xB7  %s", g_scroll + 1, g_scroll + vis, total, del);
+        else snprintf(sub, sizeof sub, "%s  \xC2\xB7  Saved to controllers.ini", del);
+    }
     text(&g_f_ui, (float)tx, (int)(84 * s), sub, 13.5f * s, C_INK_SOFT, 0.3f * s);
 
     /* Clean vertical list of settings rows */
@@ -1008,6 +1027,23 @@ static void draw_panel_words(int W, int H, float s) {
         text(&g_f_head, left + 34 * s, base, r->label, rpx, tc, 0.5f * s);
         const char *v = val_name(i);
         float vx1 = left + width - 22 * s, vx0 = vx1 - vspan, vw = text_w(&g_f_uib, v, vpx, 0);
+        g_kb_split[i] = (int)((vx0 + vx1) / 2);
+        if (r->apply == A_KB_BIND && !cap) {              /* two boxes: the first key and the second, the chosen one marked on the selected row */
+            int packed = nnpad_kb_vk(r->slot);
+            for (int c = 0; c < 2; c++) {
+                char kl[24]; int vk = packed >> (8 * c) & 0xff;
+                if (vk) nnpad_vk_label(vk, kl, sizeof kl); else snprintf(kl, sizeof kl, "-");
+                float bx0 = c ? (vx0 + vx1) / 2 : vx0, bx1 = c ? vx1 : (vx0 + vx1) / 2, bpx = vpx, bw = text_w(&g_f_uib, kl, bpx, 0);
+                if (bw > bx1 - bx0 - 10 * s && bw > 1) { bpx = vpx * (bx1 - bx0 - 10 * s) / bw; bw = text_w(&g_f_uib, kl, bpx, 0); }
+                int on = sel && c == g_kb_col;
+                Rgb kc = sel ? C_CREAM : vk ? C_FOREST : C_MUTE;
+                text_a(&g_f_uib, (bx0 + bx1) / 2 - bw / 2, base, kl, bpx, kc, 0, !sel || on ? 1.0f : 0.55f);
+                if (on) rect((int)((bx0 + bx1) / 2 - 18 * s), base + (int)(4 * s), (int)(36 * s), (int)(2 * s) > 1 ? (int)(2 * s) : 1, C_CREAM, 0.9f);
+            }
+            if (row_restart(i)) disc(vx0 - 12 * s, cy, 4.2f * s, sel ? C_CREAM : C_CRIMSON, 0);
+            y += (int)rowh;
+            continue;
+        }
         float dvpx = vpx;
         if (vw > vspan - 26 * s && vw > 1) { dvpx = vpx * (vspan - 26 * s) / vw; vw = text_w(&g_f_uib, v, dvpx, 0); }
         Rgb vc = g_lock_why[i] ? C_MUTE : sel ? C_CREAM : (!strcmp(v, "Unbound") ? C_MUTE : C_FOREST);
@@ -1022,8 +1058,10 @@ static void draw_panel_words(int W, int H, float s) {
         y += (int)rowh;
     }
     /* Subtle vertical scrollbar on scrollable pages */
+    memset(g_sb_r, 0, sizeof g_sb_r);
     if (total > vis) {
         int sx = (int)(W - 18 * s), sy0 = (int)top, sh = (int)(vis * rowh), sw = (int)(4 * s) > 2 ? (int)(4 * s) : 2;
+        g_sb_r[0] = (int)(left + width + 6 * s); g_sb_r[1] = sy0; g_sb_r[2] = W - g_sb_r[0]; g_sb_r[3] = sh;      /* clicks: the margin right of the rows, wider than the bar */
         int th = sh * vis / total; if (th < (int)(20 * s)) th = (int)(20 * s);
         int ty0 = sy0 + (sh - th) * g_scroll / (total - vis);
         rect(sx, sy0, sw, sh, C_INK, 0.14f);
@@ -1064,8 +1102,8 @@ static void draw_panel_words(int W, int H, float s) {
 
     int fb = (int)(H - 18 * s);
     float fpx = 16.5f * s;
-    const char *fl = (k_rows[g_sel].apply == A_KB_BIND || k_rows[g_sel].apply == A_PAD_BIND)
-        ? "Del / Right-click: Unbind" : "F1  \xC2\xB7  Start + Select";
+    const char *fl = k_rows[g_sel].apply == A_KB_BIND ? "Del / Right-click: Empty box"
+                   : k_rows[g_sel].apply == A_PAD_BIND ? "Del / Right-click: Unbind" : "F1  \xC2\xB7  Start + Select";
     char secs[48];
     if (g_page == 0) { snprintf(secs, sizeof secs, "%s / %s: Section", g_fam == 4 ? "Q" : pad_name(6), g_fam == 4 ? "E" : pad_name(7)); fl = secs; }
     text(&g_f_ui, bx, fb, fl, 13.0f * s, C_MUTE, 0.6f * s);
@@ -1189,23 +1227,45 @@ void pcmenu_prep_hide(void) {
     ReleaseSRWLockExclusive(&g_lock);
 }
 
-/* render thread (nvn_vk_pcmenu.c): the panel for this window size, drawn again when something changed */
+/* The performance overlay (frame_time_overlay = on): display.c's last second at the top right, over the running game
+ * (the renderer's kind 2, copied as drawn). Drawn again only when its text changed. */
+static char g_perf[32];
+void pcmenu_perf(int fps, double ms) {
+    char t[sizeof g_perf];
+    snprintf(t, sizeof t, "%d fps  %.1f ms", fps, ms);
+    AcquireSRWLockExclusive(&g_lock);
+    if (strcmp(t, g_perf) && (g_f_head.data || fonts_init())) { if (!g_inited) menu_init(); strcpy(g_perf, t); g_ver++; }
+    ReleaseSRWLockExclusive(&g_lock);
+}
+static int perf_on(void) { return g_perf[0] && gfx_options()->overlay; }
+static void draw_perf(int W, int H) {
+    float s = scale_of(W, H), px = 17 * s;
+    int pad = (int)(8 * s), w = (int)ceilf(text_w(&g_f_head, g_perf, px, 0)) + 2 * pad, h = (int)(26 * s);
+    alloc_panel(w, h);
+    if (!g_px) return;
+    g_rect[0] = W - w - pad; g_rect[1] = pad; g_rect[2] = w; g_rect[3] = h;
+    rect(0, 0, w, h, C_PAPER, 1.0f);                        /* opaque: a reused buffer holds old digits */
+    text(&g_f_head, (float)pad, (int)(h * 0.72f), g_perf, px, C_INK, 0);
+}
+
+/* render thread (nvn_vk_pcmenu.c): the panel (or the performance overlay) for this window size, drawn again when something changed */
 int pcmenu_is_open(void) { return g_open != 0; }
-int pcmenu_kind(void) { return g_open ? 1 : g_prep.on ? 3 : 0; }
+int pcmenu_kind(void) { return g_open ? 1 : g_prep.on ? 3 : perf_on() ? 2 : 0; }      /* the menu, the first-start screen, the performance overlay */
 int pcmenu_settled(void) { return pcmenu_kind() != 1 || (!g_close_at && GetTickCount64() - g_open_at >= 1000); }
 int pcmenu_visible(void) { return pcmenu_kind() != 0; }
 int pcmenu_panel_size(int W, int H, int r[4], unsigned *gen) {
     static int drawn_kind = -1;
-    int kind = pcmenu_kind();
-    if (!kind) return 0;
     AcquireSRWLockExclusive(&g_lock);
+    int kind = pcmenu_kind();
+    if (!kind) { ReleaseSRWLockExclusive(&g_lock); return 0; }
     if (g_drawn_ver != g_ver || g_for_w != W || g_for_h != H || drawn_kind != kind) {
-        if (kind == 1) draw_panel(W, H); else draw_prep(W, H);
+        if (kind == 1) draw_panel(W, H); else if (kind == 2) draw_perf(W, H); else draw_prep(W, H);
         g_drawn_ver = g_ver; g_for_w = W; g_for_h = H; drawn_kind = kind; g_gen++;
     }
     memcpy(r, g_rect, sizeof g_rect); *gen = g_gen;
+    int ok = g_px != NULL ? kind : 0;
     ReleaseSRWLockExclusive(&g_lock);
-    return g_px != NULL;
+    return ok;
 }
 void pcmenu_panel_read(void *dst, int w, int h) {
     AcquireSRWLockExclusive(&g_lock);
@@ -1293,6 +1353,7 @@ static void set_value(int i, int k) {                    /* value k of row i: wr
     if (r->apply == A_SIZE) { char w[16], h[16]; sscanf(r->val[k], "%15[0-9]x%15[0-9]", w, h); ok = gfx_option_set("width", w) && gfx_option_set("height", h); }
     else if (r->apply == A_PROMPTS) { ok = nnpad_prompts_set(r->val[k]); g_fam = nnpad_button_prompts(); g_letter = nnpad_prompts_by_letter(); }      /* the hints and the bind names follow */
     else if (r->apply == A_LAYOUT) { ok = nnpad_layout_set(r->val[k]); g_letter = nnpad_prompts_by_letter(); }
+    else if (r->apply == A_DEADZONE) ok = nnpad_deadzone_set(r->val[k]);
     else if (r->apply == A_MCAM) ok = nnpad_mouse_cam_set(r->val[k]);
     else if (r->apply == A_MSENS) ok = nnpad_mouse_sens_set(r->val[k]);
     else if (r->apply == A_MINV) ok = nnpad_mouse_inv_set(r->val[k]);
@@ -1337,10 +1398,11 @@ static void change(int i, int dir, int wrap) {             /* wrap 0 (left / rig
 }
 static int unbind_row(int i) {                             /* clears a keyboard or controller binding to none */
     const Row *r = &k_rows[i];
-    if (r->apply == A_KB_BIND) {
-        if (nnpad_kb_bind_key(r->slot, 0, 0)) {
-            snprintf(g_status, sizeof g_status, "%s unbound (saved)", r->label);
-            printf("pcmenu: keyboard %s = none\n", nnpad_kb_key_name(r->slot));
+    if (r->apply == A_KB_BIND) {                           /* the chosen box only; a second key left alone moves up */
+        if (nnpad_kb_bind_col(r->slot, g_kb_col, 0)) {
+            char now[40]; nnpad_kb_format(nnpad_kb_vk(r->slot), now, sizeof now, 0);
+            snprintf(g_status, sizeof g_status, "%s: %s (saved)", r->label, now);
+            printf("pcmenu: keyboard %s box %d emptied\n", nnpad_kb_key_name(r->slot), g_kb_col + 1);
             return 1;
         }
     } else if (r->apply == A_PAD_BIND) {
@@ -1364,7 +1426,7 @@ static int activate(int i, int dir) {                      /* A or a click on a 
     if (r->apply == A_PAGE_KB) { page_switch(1, -1); return 1; }
     if (r->apply == A_PAGE_PAD) { page_switch(2, -1); return 1; }
     if (r->apply == A_KB_BIND || r->apply == A_PAD_BIND) {
-        g_cap = i; g_cap_t = GetTickCount64(); g_cap_armed = 0; g_status[0] = 0;
+        g_cap = i; g_cap_t = GetTickCount64(); g_cap_armed = 0; g_status[0] = 0; g_cap_col = g_kb_col;
         return 1;
     }
     if (r->apply == A_KB_RESET) {
@@ -1412,8 +1474,9 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
     ULONGLONG t_dir = 0;
     float sens; int inv;
     display_mouse_want(0);                                 /* the cursor back for the menu (the mouse camera lets it go) */
+    display_mouse_wheel_take();                            /* (what the wheel did in the game is not the menu's) */
     while (g_open && !g_display_close) {
-        uint64_t b; int lx, ly, mx, my, md, mrd = 0;
+        uint64_t b; int lx, ly, mx, my, md, mrd = 0, wheel = display_mouse_wheel_take();
         nnhid_menu_read(&b, &lx, &ly);
         enum { BA = 1 << 0, BB = 1 << 1, BX = 1 << 2, BL = 1 << 6, BR = 1 << 7, BPLUS = 1 << 10, BMINUS = 1 << 11, BLEFT = 1 << 12, BUP = 1 << 13, BRIGHT = 1 << 14, BDOWN = 1 << 15 };
         int up = (b & BUP) || ly > 16000 || nnhid_menu_key(VK_UP), down = (b & BDOWN) || ly < -16000 || nnhid_menu_key(VK_DOWN);
@@ -1435,7 +1498,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
                     AcquireSRWLockExclusive(&g_lock);
                     if (!esc && vk && g_cap_armed) {
                         int slot = k_rows[g_cap].slot;
-                        if (nnpad_kb_bind_key(slot, vk, 1)) {
+                        if (nnpad_kb_bind_col(slot, g_cap_col, vk)) {
                             char lbl[24]; nnpad_vk_label(vk, lbl, sizeof lbl);
                             snprintf(g_status, sizeof g_status, "%s -> %s (saved)", k_rows[g_cap].label, lbl);
                             printf("pcmenu: keyboard %s = %s\n", nnpad_kb_key_name(slot), lbl);
@@ -1461,7 +1524,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
                     ReleaseSRWLockExclusive(&g_lock);
                 }
             }
-            dir = 0; ok = back = unbind = sec = 0;
+            dir = 0; ok = back = unbind = sec = wheel = 0;
             prev_ok = prev_back = prev_click = prev_rclick = prev_unbind = 1;
         } else if (cap_release) {                          /* wait until the key / button just bound is released before resuming menu navigation */
             if (!nnhid_menu_scan_vk() && !nnhid_menu_pad() && !nnhid_menu_key(VK_ESCAPE) && !md && !mrd) cap_release = 0;
@@ -1472,7 +1535,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
         if (dir != prev_dir) { t_dir = now; rep_at = 380; } else if (step) { t_dir = now; rep_at = 90; }
         prev_dir = dir;
         AcquireSRWLockExclusive(&g_lock);
-        int was_sel = g_sel, was_cur[NROW], was_page = g_page, was_scroll = g_scroll;
+        int was_sel = g_sel, was_cur[NROW], was_page = g_page, was_scroll = g_scroll, was_col = g_kb_col;
         memcpy(was_cur, g_cur, sizeof g_cur);
         if (step && (dir == 1 || dir == 2)) {
             int list[NROW], total = page_list(list), pos = 0;
@@ -1480,7 +1543,14 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
             if (total > 0) g_sel = list[(pos + (dir == 1 ? total - 1 : 1)) % total];
             ensure_visible();
         }
-        if (step && (dir == 3 || dir == 4)) change(g_sel, dir == 3 ? -1 : 1, 0);
+        if (wheel) {                                       /* the wheel: a row a notch, stopping at the ends */
+            int list[NROW], total = page_list(list), pos = 0;
+            for (int k = 0; k < total; k++) if (list[k] == g_sel) { pos = k; break; }
+            pos -= wheel;
+            if (total > 0) { g_sel = list[pos < 0 ? 0 : pos >= total ? total - 1 : pos]; ensure_visible(); }
+        }
+        if (step && (dir == 3 || dir == 4) && k_rows[g_sel].apply == A_KB_BIND) g_kb_col = dir == 4;      /* a key row: which of its two boxes */
+        else if (step && (dir == 3 || dir == 4)) change(g_sel, dir == 3 ? -1 : 1, 0);
         if (sec && sec != prev_sec && g_page == 0) { sec_go(g_sec + sec); g_ver++; }
         prev_sec = sec;
         if (ok && !prev_ok) { activate(g_sel, 1); g_ver++; }
@@ -1490,6 +1560,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
             for (int i = 0; i < NROW; i++)                 /* a row's own span: the panel covers the window, its rows step down the diagonal */
                 if (g_row_y[i] >= 0 && py >= g_row_y[i] && py < g_row_y[i] + g_row_h && px >= g_row_x0[i] && px < g_row_x1[i]) {
                     g_sel = i;
+                    if (k_rows[i].apply == A_KB_BIND && px >= g_val_x0[i]) g_kb_col = px >= g_kb_split[i];
                     if (rclick && unbind_row(i)) { g_ver++; break; }
                     if (click && px >= g_val_x0[i] - g_row_h) {
                         const Row *r = &k_rows[i];
@@ -1502,6 +1573,10 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
                 }
             for (int t = 0; t < 3 && click && g_page == 0; t++)
                 if (py >= g_tab_y[0] && py < g_tab_y[1] && px >= g_tab_x[t][0] && px < g_tab_x[t][1]) { sec_go(t); g_ver++; break; }
+            if (md && g_sb_r[2] > 0 && px >= g_sb_r[0] && px < g_sb_r[0] + g_sb_r[2] && py >= g_sb_r[1] && py < g_sb_r[1] + g_sb_r[3]) {
+                int list[NROW], total = page_list(list), want = (py - g_sb_r[1]) * total / g_sb_r[3];      /* a click or drag on the scrollbar chooses the row at that height */
+                if (total > 0) { g_sel = list[want < total ? want : total - 1]; ensure_visible(); }
+            }
             if (click && px >= g_close_r[0] && px < g_close_r[0] + g_close_r[2] && py >= g_close_r[1] && py < g_close_r[1] + g_close_r[3]) back = 1, prev_back = 0;
         }
         mx0 = mx; my0 = my;
@@ -1512,7 +1587,7 @@ static DWORD WINAPI menu_thread(LPVOID arg) {
             while (!row_on(g_sel) && g_sel > 0) g_sel--;
             g_ver++;
         }
-        if (g_sel != was_sel || g_page != was_page || g_scroll != was_scroll || memcmp(was_cur, g_cur, sizeof g_cur)) g_ver++;
+        if (g_sel != was_sel || g_page != was_page || g_scroll != was_scroll || g_kb_col != was_col || memcmp(was_cur, g_cur, sizeof g_cur)) g_ver++;
         ReleaseSRWLockExclusive(&g_lock);
         if (g_log && (step || (ok && !prev_ok) || (back && !prev_back) || click)) printf("pcmenu: input: %s%s%s%s -> row %d (%s)\n", step ? (dir == 1 ? "up " : dir == 2 ? "down " : dir == 3 ? "left " : "right ") : "", ok && !prev_ok ? "A " : "", back && !prev_back ? "B " : "", click ? "click " : "", g_sel, k_rows[g_sel].key);
         prev_ok = ok; prev_click = md; prev_rclick = mrd; prev_unbind = unbind;

@@ -105,10 +105,14 @@ const std::vector<SettingDef>& setting_defs()
 			 {"240", "240 fps"}, {"360", "360 fps"}, {"480", "480 fps"}, {"720", "720 fps"}, {"960", "960 fps"}}, 0},
 		{"cutscene_fps", "Cutscene frame rate", "30 or 60 fps at 60 fps; matches target above 60",
 			{{"30", "30 fps"}, {"60", "60 fps"}}, 0},
+		{"frame_time_overlay", "Performance overlay", "Frame rate and frame time at the top right of the picture", {{"off", "Off"}, {"on", "On"}}, 0},
+		{"audio_output", "Audio output", "Surround sends the game's 5.1 mix to your speakers; next start", {{"stereo", "Stereo"}, {"surround", "Surround (5.1)"}}, 0, "stereo"},
+		{"volume", "Volume", "100 % is the game's own level; above it loud passages can distort",
+			{{"0", "Muted"}, {"25", "25 %"}, {"50", "50 %"}, {"75", "75 %"}, {"100", "100 %"}, {"125", "125 %"}, {"150", "150 %"}, {"175", "175 %"}, {"200", "200 %"}}, 0, "100"},
 		// the launcher's own (config/launcher.ini; the game never reads it): App::sound
 		{"sounds", "Launcher sounds", "Soft ticks as you move through these pages", {{"on", "On"}, {"off", "Off"}}, 0, nullptr, "/launcher.ini"},
-		{"resolution_scale", "Internal resolution", "What the game renders at, times its own size",
-			{{"0.4", "0.4 ×"}, {"0.5", "0.5 ×"}, {"0.6", "0.6 ×"}, {"0.75", "0.75 ×"}, {"0.8", "0.8 ×"}, {"1.0", "1.0 ×"}, {"1.2", "1.2 ×"}, {"1.6", "1.6 ×"}, {"2.0", "2.0 ×"}, {"2.4", "2.4 ×"}, {"3.0", "3.0 ×"}},
+		{"resolution_scale", "Internal resolution", "The picture's height; 900p is its own, 2160p is 4K",
+			{{"0.4", "360p"}, {"0.5", "450p"}, {"0.6", "540p"}, {"0.75", "675p"}, {"0.8", "720p"}, {"1.0", "900p"}, {"1.2", "1080p"}, {"1.6", "1440p"}, {"2.0", "1800p"}, {"2.4", "2160p"}, {"3.0", "2700p"}},
 			1, "1.0"},
 		{"hdr", "HDR", "Auto follows the desktop's HDR; highlights go above white", {{"auto", "Auto"}, {"off", "Off"}, {"on", "On"}}, 1},
 		{"hdr_format", "HDR format", "HDR10 (10-bit PQ) or scRGB (16-bit linear float)", {{"hdr10", "HDR10"}, {"scrgb", "scRGB"}}, 1},
@@ -131,6 +135,10 @@ const std::vector<SettingDef>& setting_defs()
 			{{"auto", "Auto"}, {"playstation", "PlayStation"}, {"xbox", "Xbox"}, {"switch", "Switch"}, {"keyboard", "Keyboard"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"layout", "Face buttons", "Which button confirms: the right one or the one marked A",
 			{{"auto", "Auto"}, {"positional", "Nintendo"}, {"labels", "Xbox / PlayStation"}}, 3, nullptr, "/controllers.ini", "general"},
+		{"deadzone", "Stick dead zone", "Raise it if a stick drifts on its own",
+			{{"0.00", "0 %"}, {"0.05", "5 %"}, {"0.10", "10 %"}, {"0.15", "15 %"}, {"0.20", "20 %"},
+			 {"0.25", "25 %"}, {"0.30", "30 %"}, {"0.35", "35 %"}, {"0.40", "40 %"}, {"0.45", "45 %"}, {"0.50", "50 %"}},
+			3, "0.10", "/controllers.ini", "general"},
 		{"input", "Input devices", "Pads, keyboard + mouse, or both together",
 			{{"both", "Both"}, {"keyboard", "Keyboard only"}, {"controller", "Controller only"}}, 3, nullptr, "/controllers.ini", "general"},
 		{"mouse_camera", "Mouse right stick", "Steer Cheshire with the mouse in addition to keys",
@@ -940,8 +948,27 @@ void App::prompts_use(SDL_Gamepad* pad)
 	if (!pad)
 		return;
 	const SDL_GamepadType t = SDL_GetGamepadType(pad);
-	prompts_use(t == SDL_GAMEPAD_TYPE_PS3 || t == SDL_GAMEPAD_TYPE_PS4 || t == SDL_GAMEPAD_TYPE_PS5 ? 2
-		: t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE ? 3 : 1);
+	if (t == SDL_GAMEPAD_TYPE_PS3 || t == SDL_GAMEPAD_TYPE_PS4 || t == SDL_GAMEPAD_TYPE_PS5)
+		prompts_use(2);
+	else if (t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE)
+		prompts_use(3);
+	else if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT
+		|| t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR
+		|| t == SDL_GAMEPAD_TYPE_GAMECUBE)
+		prompts_use(1);
+	else
+	{	// Steam Deck, Steam Virtual Gamepad and generic pads: by what the bottom button says on it
+		const SDL_GamepadButtonLabel south = SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_SOUTH);
+		prompts_use(south == SDL_GAMEPAD_BUTTON_LABEL_CROSS ? 2
+			: south == SDL_GAMEPAD_BUTTON_LABEL_A ? 3 : 1);
+	}
+}
+
+static bool is_nav_key(Rml::Input::KeyIdentifier k)
+{
+	using namespace Rml::Input;
+	return k == KI_RETURN || k == KI_ESCAPE || k == KI_UP || k == KI_DOWN
+		|| k == KI_LEFT || k == KI_RIGHT || k == KI_Q || k == KI_E;
 }
 
 void App::handle(SDL_Event& ev)
@@ -971,22 +998,38 @@ void App::handle(SDL_Event& ev)
 		auto button = SDL_GamepadButton(ev.gbutton.button);
 		SDL_GamepadButtonLabel label = pad ? SDL_GetGamepadButtonLabel(pad, button) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
 		using namespace Rml::Input;
+		KeyIdentifier k = KI_UNKNOWN;
 		if (label == SDL_GAMEPAD_BUTTON_LABEL_A || label == SDL_GAMEPAD_BUTTON_LABEL_CROSS)
-			key(KI_RETURN);
+			k = KI_RETURN;
 		else if (label == SDL_GAMEPAD_BUTTON_LABEL_B || label == SDL_GAMEPAD_BUTTON_LABEL_CIRCLE)
-			back();
+			k = KI_ESCAPE;
 		else if (button == SDL_GAMEPAD_BUTTON_DPAD_UP)
-			key(KI_UP);
+			k = KI_UP;
 		else if (button == SDL_GAMEPAD_BUTTON_DPAD_DOWN)
-			key(KI_DOWN);
+			k = KI_DOWN;
 		else if (button == SDL_GAMEPAD_BUTTON_DPAD_LEFT)
-			key(KI_LEFT);
+			k = KI_LEFT;
 		else if (button == SDL_GAMEPAD_BUTTON_DPAD_RIGHT)
-			key(KI_RIGHT);
+			k = KI_RIGHT;
 		else if (button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)
-			key(KI_Q);
+			k = KI_Q;
 		else if (button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
-			key(KI_E);
+			k = KI_E;
+		if (k == KI_UNKNOWN)
+			return;
+		// Steam Deck / Steam Input can mirror one press across the Steam Virtual Gamepad and the physical pad, or across a
+		// pad and Desktop-mode keyboard chords: the same move from another source within 60 ms is dropped
+		const Uint64 now = SDL_GetTicks();
+		if (k == last_nav_key && now - last_nav_ms < 60 && (!last_nav_from_pad || last_nav_pad != ev.gbutton.which))
+			return;
+		last_nav_key = k;
+		last_nav_ms = now;
+		last_nav_pad = ev.gbutton.which;
+		last_nav_from_pad = true;
+		if (k == KI_ESCAPE)
+			back();
+		else
+			key(k);
 		return;
 	}
 	case SDL_EVENT_GAMEPAD_AXIS_MOTION:
@@ -1000,10 +1043,22 @@ void App::handle(SDL_Event& ev)
 		break;
 	case SDL_EVENT_KEY_DOWN:
 	{
-		prompts_use(4);
-		if (Rml::Element* f = ctx->GetFocusElement(); f && f->GetTagName() == "input")
-			typed = true;
+		Rml::Element* f = ctx->GetFocusElement();
+		const bool in_input = f && f->GetTagName() == "input";
 		Rml::Input::KeyIdentifier k = RmlSDL::ConvertKey(int(ev.key.key));
+		if (!in_input && is_nav_key(k))
+		{
+			const Uint64 now = SDL_GetTicks();
+			if (k == last_nav_key && last_nav_from_pad && now - last_nav_ms < 60)
+				return;
+			last_nav_key = k;
+			last_nav_ms = now;
+			last_nav_pad = 0;
+			last_nav_from_pad = false;
+		}
+		prompts_use(4);
+		if (in_input)
+			typed = true;
 		if (k == Rml::Input::KI_ESCAPE)
 		{
 			back();
@@ -1510,6 +1565,8 @@ void App::refresh_settings(int bumped)
 			if (e != v.c_str() && !*e)
 				shown = std::to_string(std::clamp(int(fps), 60, 960)) + " fps";
 		}
+		if (i >= 0 && !std::strcmp(d.key, "resolution_scale") && same_value(ini_get(paths.config + "/graphics.ini", "", "console_mode", "docked"), "handheld"))   // the runtime reads console_mode without case
+			shown = std::to_string(int(std::atof(v.c_str()) * 720 + 0.5)) + "p";   // the names are docked heights; handheld scenes are 720 high
 		const int b = n < 64 ? bump_count[n] : 0;   // the value nudges the way it went; two names a direction, so a second change the same way starts it again
 		settings.push_back({d.name, d.note, shown, int(n),
 			b == 0 ? Rml::String("none") : Rml::String("0.22s cubic-out bump-") + (b < 0 ? "l" : "r") + (std::abs(b) % 2 ? "-a" : "-b"), setting_off(paths.config, d)});

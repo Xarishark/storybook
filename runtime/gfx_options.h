@@ -41,6 +41,8 @@ typedef struct {
                                | xess (16) | xess_quality (17) | xess_balanced (18) | xess_performance (19) | xess_ultra_performance (20): XeSS (nvn_vk_xess.c),
                                each in the place of the FSR 3.1 mode of the same rank, which runs where it cannot; env SB_UPSCALER wins */
     float hdr_peak;         /* [storybook] hdr_peak: the scene's brightest parts in nits with HDR on (80 .. 10000); 0 = auto (nvn_vk_draw.c hdr_var) */
+    int surround;           /* [storybook] audio_output = stereo (0) | surround (1: the game's own 5.1 mix goes to the device, nnaudio.c); at the next start; env SB_AUDIO_CHANNELS wins */
+    float volume;           /* [storybook] volume = 0 .. 200 in the file, 0 .. 2 here (1 = the game's own level; above it loud passages can clip); live (nnaudio.c convert) */
 } GfxOptions;
 const GfxOptions *gfx_options(void);      /* any thread; read once (the file is written with defaults when it does not exist) */
 int gfx_pace_rate(void);                  /* [Recomps#1] the rate display.c paces the game at: 60, or frame_rate above 60 (SB_PACE_120=0: 60 and the lifted limiter) */
