@@ -34,9 +34,12 @@ cargo build --release --manifest-path tools/sbbuild/Cargo.toml
 
 ### 2. Run setup
 
-Pass either your own `.xci` / `.nsp` file directly (with your console's `prod.keys` via `--keys` or auto-discovered from standard locations like `~/.switch/prod.keys`, and for a package with a console-personalized ticket your `title.keys`, beside `prod.keys` or via `--title-keys`), or an already-extracted dump folder containing `exefs/` and `romfs/`:
+Pass your own `.nup` directly (an unencrypted package that can hold the game with its update and DLC: no keys needed; make one from your dump with [NUP](https://github.com/a55uka/nup)), or your own `.xci` / `.nsp` file directly (with your console's `prod.keys` via `--keys` or auto-discovered from standard locations like `~/.switch/prod.keys`, and for a package with a console-personalized ticket your `title.keys`, beside `prod.keys` or via `--title-keys`), or an already-extracted dump folder containing `exefs/` and `romfs/`:
 
 ```bash
+# Directly from a .nup (no keys)
+tools/sbbuild/target/release/sbbuild setup --dump "/path/to/Bayonetta Origins Cereza and the Lost Demon.nup"
+
 # Directly from an XCI/NSP + prod.keys
 tools/sbbuild/target/release/sbbuild setup --dump "/path/to/Bayonetta Origins Cereza and the Lost Demon.xci" --keys /path/to/prod.keys
 
@@ -58,7 +61,7 @@ Experimental FSR 3.1 (Native AA and Quality to Ultra Performance), and experimen
 ## RecompLauncher
 
 Storybook ships [`recomplauncher.json`](recomplauncher.json) in every release for [RecompLauncher](https://recomplauncher.com):
-pick your NSP/XCI file (with your `prod.keys`) or your extracted dump folder there and it builds the game with no window
+pick your `.nup` (no keys), your NSP/XCI file (with your `prod.keys`) or your extracted dump folder there and it builds the game with no window
 (`storybook-launcher --prepare`, with `sbbuild setup`'s arguments), shows the display, graphics, upscaling and controller settings
 on the game's page, and starts the game with `storybook-launcher --play`.
 
