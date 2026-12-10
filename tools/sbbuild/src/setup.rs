@@ -72,7 +72,7 @@ const WINDOWS_LIBS: [(&str, &str, &str); 4] = [
     ("FFmpeg", "libavformat/avformat.h", "-lavformat -lavcodec -lswscale -lswresample -lavutil"),
 ];
 
-const USAGE: &str = "usage: sbbuild setup [--dump <folder|.nsp|.xci>] [--update <.nsp|.xci>] [--keys <prod.keys>] [--title-keys <title.keys>] [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump]
+const USAGE: &str = "usage: sbbuild setup [--dump <folder|.nup|.nsp|.xci>] [--update <.nup|.nsp|.xci>] [--keys <prod.keys>] [--title-keys <title.keys>] [--jobs N] [--only <step> | --from <step>] [--status] [--accept-modified] [--move-dump]
                      [--accept-licenses <nvidia,amd,intel>]
                      [--mods <folder>] [--llvm <folder>] [--repo <folder>]
 steps: deps verify convert mods tables lift compile link check (tools/sbbuild/README.md, \"Steps\", describes them)";
@@ -660,12 +660,96 @@ fn step_verify_packages(cx: &mut Ctx, dump: &str, pkg_files: &[PathBuf]) -> Resu
     Ok(())
 }
 
+/// verify for a `.nup` (no keys): the same checks as for an NSP/XCI, on the program the package holds
+fn step_verify_nup(cx: &mut Ctx, dump: &str, nup_files: &[PathBuf]) -> Result<(), Fail> {
+    let ns = switch::nup::NupSet::open(nup_files).map_err(Fail)?;
+    say(format!("  .nup: {}, no keys needed", ns.picked));
+    let mut warnings = Vec::new();
+    if EXEFS.is_empty() {
+        return Err(Fail(format!("this checkout names no game yet: fill in games/{}/sbbuild/mod.rs", crate::game::NAME)));
+    }
+    for &(name, _size, digest, bid) in EXEFS {
+        let Some(entry) = ns.exefs.get(name) else {
+            if REQUIRED.contains(&name) {
+                return Err(Fail(format!("exefs/{} is missing from the .nup", name)));
+            }
+            warnings.push(format!("exefs/{} is missing", name));
+            continue;
+        };
+        let data = entry.read().map_err(Fail)?;
+        let magic: &[u8] = if name == "main.npdm" { b"META" } else { b"NSO0" };
+        if data.get(..4) != Some(magic) {
+            return Err(Fail(format!(
+                "exefs/{} is not a plain {} file (magic {}): the .nup was made from an encrypted or broken dump",
+                name,
+                if name == "main.npdm" { "NPDM" } else { "NSO" },
+                crate::py::repr_bytes(&data[..data.len().min(4)])
+            )));
+        }
+        if crate::util::hex(&Sha256::digest(&data)) == digest {
+            continue;
+        }
+        let got = (data.len() >= 0x54 && &data[..4] == b"NSO0").then(|| crate::util::hex(&data[0x40..0x54]));
+        if bid.is_some() && got.as_deref() == bid {
+            say(format!(
+                "  exefs/{}: same build ID, different file (recompressed?); segment hashes are checked in convert",
+                name
+            ));
+        } else if name == "main" || name == "sdk" {
+            return Err(Fail(format!(
+                "exefs/{} is a different version (another update or region), or a modified file (build ID {}). This port handles only {} (main build ID {}).",
+                name,
+                got.unwrap_or_else(|| "None".into()),
+                VERSION,
+                EXEFS[0].3.unwrap_or("none")
+            )));
+        } else {
+            warnings.push(format!("exefs/{} differs from the expected version (modified or other version)", name));
+        }
+    }
+    let ((count, total, digest), sizes) = ns.manifest();
+    if digest != ROMFS_MANIFEST.2 {
+        let missing = ROMFS_FILES.iter().any(|(p, _, _)| !sizes.contains_key(*p));
+        let msg = format!("romfs: {} files / {} bytes, expected {} / {}", count, total, ROMFS_MANIFEST.0, ROMFS_MANIFEST.1);
+        if count < ROMFS_MANIFEST.0 || missing {
+            return Err(Fail(format!("{}: files are missing (incomplete package, or not {})", msg, VERSION)));
+        }
+        warnings.push(format!("{}: the file list differs (other version, or modded)", msg));
+    }
+    for &(rel, size, want) in ROMFS_FILES {
+        // the package records each file's SHA-256, and convert checks the bytes against it as it writes them
+        if !ns.romfs.get(rel).is_some_and(|e| e.size == size && e.sha256_hex() == want) {
+            warnings.push(format!("romfs/{} differs (corrupt, other version, or modded)", rel));
+        }
+    }
+    for w in &warnings {
+        say(format!("  warning: {}", w));
+    }
+    if !warnings.is_empty() && !cx.a.accept_modified {
+        return Err(Fail(format!(
+            "the .nup differs from the supported version, {} (above). Fix it, or run again with --accept-modified to continue at your own risk.",
+            VERSION
+        )));
+    }
+    cx.state.insert("dump".into(), json!(dump));
+    match nup_files.get(1) {
+        Some(upd) => cx.state.insert("update".into(), json!(upd.to_string_lossy())),
+        None => cx.state.remove("update"),
+    };
+    cx.state.remove("keys");
+    cx.state.remove("title_keys");
+    say(format!("  exefs and romfs match the supported version: {} ({} RomFS files)", VERSION, count));
+    Ok(())
+}
+
 fn step_verify(cx: &mut Ctx) -> Result<(), Fail> {
     let Some(dump) = cx.dump.clone() else {
-        return Err(Fail("--dump <folder|.nsp|.xci> is required".into()));
+        return Err(Fail("--dump <folder|.nup|.nsp|.xci> is required".into()));
     };
-    if let Some(DumpSource::Packages(pkg_files)) = cx.dump_source()? {
-        return step_verify_packages(cx, &dump, &pkg_files);
+    match cx.dump_source()? {
+        Some(DumpSource::Packages(pkg_files)) => return step_verify_packages(cx, &dump, &pkg_files),
+        Some(DumpSource::Nup(nup_files)) => return step_verify_nup(cx, &dump, &nup_files),
+        _ => {}
     }
     // encrypted packages anywhere outside romfs/
     fn scan(d: &Path) -> Result<(), Fail> {
@@ -970,12 +1054,51 @@ fn step_convert_packages(cx: &mut Ctx, pkg_files: &[PathBuf]) -> Result<(), Fail
     Ok(())
 }
 
+/// convert for a `.nup`: its exefs and romfs are written into targets/, as for an NSP/XCI (each file checked against
+/// the SHA-256 the package records)
+fn step_convert_nup(cx: &mut Ctx, nup_files: &[PathBuf]) -> Result<(), Fail> {
+    let ns = switch::nup::NupSet::open(nup_files).map_err(Fail)?;
+    let out = cx.targets.join("exefs");
+    let n_exe = ns.extract_exefs(&out).map_err(Fail)?;
+    say(format!("  extracted {} ExeFS files from the .nup ({}) -> targets/exefs", n_exe, ns.picked));
+    convert_nsos_in(&out)?;
+    let romfs_dst = cx.targets.join("romfs");
+    if fs::symlink_metadata(&romfs_dst).map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+        target::remove_dir_link(&romfs_dst).map_err(|e| Fail(e.to_string()))?;
+    }
+    say("  extracting RomFS from the .nup into targets/romfs (resumes if interrupted)...");
+    let mut last_report = Instant::now();
+    let (total_f, extracted_f) = ns
+        .extract_romfs(&romfs_dst, &mut |done_f, tot_f, done_b, tot_b| {
+            if done_f == tot_f || last_report.elapsed().as_millis() >= 750 {
+                say(format!(
+                    "  extracting romfs: [{}/{}] {:.2} / {:.2} GB",
+                    done_f,
+                    tot_f,
+                    done_b as f64 / (1u64 << 30) as f64,
+                    tot_b as f64 / (1u64 << 30) as f64
+                ));
+                last_report = Instant::now();
+            }
+        })
+        .map_err(Fail)?;
+    say(format!("  targets/romfs: {} files ({} extracted from the .nup)", total_f, extracted_f));
+    if cx.targets.join("sysdata").join("fonts").is_dir() {
+        say("  targets/sysdata/fonts: in place");
+    } else {
+        say("  no sysdata/fonts in the dump: a font of this PC will stand in for the console's system fonts");
+    }
+    Ok(())
+}
+
 fn step_convert(cx: &mut Ctx) -> Result<(), Fail> {
     let Some(dump) = cx.dump.clone() else {
         return Err(Fail("the dump folder is not known: run with --dump <folder|.nsp|.xci>".into()));
     };
-    if let Some(DumpSource::Packages(pkg_files)) = cx.dump_source()? {
-        return step_convert_packages(cx, &pkg_files);
+    match cx.dump_source()? {
+        Some(DumpSource::Packages(pkg_files)) => return step_convert_packages(cx, &pkg_files),
+        Some(DumpSource::Nup(nup_files)) => return step_convert_nup(cx, &nup_files),
+        _ => {}
     }
     let out = cx.targets.join("exefs");
     let d = exefs_source(Path::new(&dump), &cx.targets);
@@ -1267,7 +1390,9 @@ pub fn main(args: &[String]) -> i32 {
         .update
         .as_deref()
         .map(abspath)
-        .or_else(|| state.get("update").and_then(|v| v.as_str()).map(String::from));
+        .or_else(|| state.get("update").and_then(|v| v.as_str()).map(String::from))
+        // an NSP/XCI update kept from an earlier build does not go with a .nup game (the .nup holds its own)
+        .filter(|u| a.update.is_some() || !dump.as_deref().is_some_and(|d| switch::nup::is_nup_file(Path::new(d))) || switch::nup::is_nup_file(Path::new(u)));
     let keys = a
         .keys
         .as_deref()

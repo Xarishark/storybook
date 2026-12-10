@@ -7,6 +7,7 @@ pub mod container;
 pub mod crypto;
 pub mod keys;
 pub mod nca;
+pub mod nup;
 pub mod storage;
 
 use crate::game::{DISPLAY_NAME, EXEFS, TITLE_BASE_ID, TITLE_MASK, TITLE_UPDATE_ID, UPDATE_LABEL};
@@ -33,14 +34,40 @@ pub fn is_compressed_package(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Classify whether `--dump` (and optional `--update`) points to NSP/XCI package(s) or an extracted folder.
+/// Classify whether `--dump` (and optional `--update`) points to NSP/XCI package(s), `.nup` package(s) or an extracted folder.
 pub enum DumpSource {
     ExtractedDir,
     Packages(Vec<PathBuf>),
+    /// the game's `.nup`, then the update's when it came as a second `.nup` (no keys needed)
+    Nup(Vec<PathBuf>),
 }
 
 /// Resolve user-supplied dump + optional update paths into either an extracted folder or a list of `.nsp`/`.xci` files.
 pub fn classify_dump(dump: &Path, update: Option<&Path>) -> Result<DumpSource, String> {
+    if dump.is_file() && nup::is_nup_file(dump) {
+        let mut files = vec![dump.to_path_buf()];
+        if let Some(upd) = update {
+            if !upd.is_file() {
+                return Err(format!("--update {}: file not found", upd.display()));
+            }
+            if !nup::is_nup_file(upd) {
+                return Err(format!(
+                    "--update {}: with the game as a .nup, give its update as a .nup too",
+                    upd.display()
+                ));
+            }
+            if upd != dump {
+                files.push(upd.to_path_buf());
+            }
+        }
+        return Ok(DumpSource::Nup(files));
+    }
+    if let Some(upd) = update.filter(|u| u.is_file() && nup::is_nup_file(u)) {
+        return Err(format!(
+            "--update {}: a .nup update goes with the game's own .nup; with a folder or an NSP/XCI, give the update as .nsp or .xci",
+            upd.display()
+        ));
+    }
     let mut files: Vec<PathBuf> = Vec::new();
     let mut compressed: Vec<String> = Vec::new();
 
@@ -422,6 +449,9 @@ pub fn main_extract(args: &[String], repo: &Path) -> Result<(), String> {
                         pkg_files.push(f);
                     }
                 }
+            }
+            DumpSource::Nup(_) => {
+                return Err(format!("{}: a .nup is not encrypted: setup reads it as it is", p.display()));
             }
             DumpSource::ExtractedDir => {
                 return Err(format!("{}: no .nsp or .xci files found", p.display()));
