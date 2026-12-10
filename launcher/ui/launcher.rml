@@ -54,7 +54,7 @@
 		<div class="item" data-event-click="browse_pkg()">
 			<div class="brush"></div>
 			<div class="ring"><span class="badge">{{ badge_ok }}</span></div>
-			<span class="lbl">Game file (.xci / .nsp)</span>
+			<span class="lbl">Game file (.nup / .xci / .nsp)</span>
 			<span class="tag" data-if="dump_is_pkg">SET</span>
 		</div>
 		<div class="item" data-event-click="toggle_move()">
@@ -76,14 +76,14 @@
 		</div>
 	</div>
 	<div class="panel setup-panel">
-		<p>Point Storybook at <em>your own dump</em> of the game: a folder with <em>exefs</em> and <em>romfs</em>, or its <em>.xci</em> or <em>.nsp</em> with your console's keys. Nothing is downloaded or sent anywhere.</p>
-		<div class="field-l">{{ dump_is_pkg ? 'GAME FILE (.XCI / .NSP)' : 'DUMP FOLDER OR FILE' }}</div>
+		<p>Point Storybook at <em>your own dump</em> of the game: its <em>.nup</em> (no keys needed), a folder with <em>exefs</em> and <em>romfs</em>, or its <em>.xci</em> or <em>.nsp</em> with your console's keys. Nothing is downloaded or sent anywhere.</p>
+		<div class="field-l">{{ dump_is_pkg ? 'GAME FILE (.NUP / .XCI / .NSP)' : 'DUMP FOLDER OR FILE' }}</div>
 		<div class="field">
 			<input type="text" class="text" data-value="dump"/>
 			<div class="btn sec" data-event-click="browse()"><div class="bbrush"></div><span>Browse</span></div>
 		</div>
-		<div class="field-l" data-if="dump_is_pkg">CONSOLE KEYS (PROD.KEYS)</div>
-		<div class="field" data-if="dump_is_pkg">
+		<div class="field-l" data-if="dump_needs_keys">CONSOLE KEYS (PROD.KEYS)</div>
+		<div class="field" data-if="dump_needs_keys">
 			<input type="text" class="text" data-value="keys_path"/>
 			<div class="btn sec" data-event-click="browse_keys()"><div class="bbrush"></div><span>Keys</span></div>
 		</div>

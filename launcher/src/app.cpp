@@ -67,15 +67,21 @@ std::string upper_str(std::string s)
 		ch = char(std::toupper(static_cast<unsigned char>(ch)));
 	return s;
 }
-bool has_pkg_ext(const std::string& path)
+std::string lower_ext(const std::string& path)
 {
 	const size_t dot = path.rfind('.');
 	if (dot == std::string::npos)
-		return false;
+		return "";
 	std::string ext = path.substr(dot);
 	for (char& ch : ext)
 		ch = char(std::tolower(static_cast<unsigned char>(ch)));
-	return ext == ".xci" || ext == ".nsp";
+	return ext;
+}
+// a game file rather than a folder: a .nup (no keys), or an .xci / .nsp (the console's keys)
+bool has_pkg_ext(const std::string& path)
+{
+	const std::string ext = lower_ext(path);
+	return ext == ".nup" || ext == ".xci" || ext == ".nsp";
 }
 
 struct SettingDef {
@@ -602,6 +608,7 @@ void App::bind_model()
 	c.Bind("dump", &dump);
 	c.Bind("keys_path", &keys_path);
 	c.Bind("dump_is_pkg", &dump_is_pkg);
+	c.Bind("dump_needs_keys", &dump_needs_keys);
 	c.Bind("checking", &checking);
 	c.Bind("verified", &verified);
 	c.Bind("move_dump", &move_dump);
@@ -1212,7 +1219,8 @@ void App::go_now(const Rml::String& to)
 void App::update_dump_kind()
 {
 	dump_is_pkg = has_pkg_ext(dump);
-	if (dump_is_pkg && keys_path.empty())
+	dump_needs_keys = dump_is_pkg && lower_ext(dump) != ".nup";
+	if (dump_needs_keys && keys_path.empty())
 	{
 		auto argv = build_command(paths.repo, "find-keys");
 		if (!argv.empty())
@@ -1230,6 +1238,7 @@ void App::update_dump_kind()
 	if (model)
 	{
 		model.DirtyVariable("dump_is_pkg");
+		model.DirtyVariable("dump_needs_keys");
 		model.DirtyVariable("keys_path");
 	}
 }
@@ -1251,7 +1260,7 @@ void App::update_title_right()
 	{
 		right_kick = built ? "YOUR COPY" : "FIRST CHAPTER";
 		right_title = built ? "Your Dump" : "Set Up";
-		right_desc = "Point Storybook at your own Bayonetta Origins dump folder (exefs and romfs) or its .xci / .nsp with your console's prod.keys.";
+		right_desc = "Point Storybook at your own Bayonetta Origins dump: its .nup (no keys needed), a folder with exefs and romfs, or its .xci / .nsp with your console's prod.keys.";
 		right_rows.push_back({"Game copy", built ? "BUILT" : "NOT BUILT", built});
 		right_rows.push_back({"Dump", dump.empty() ? "NOT CHOSEN" : "SET", !dump.empty()});
 	}
@@ -1794,7 +1803,7 @@ void App::browse()
 void App::browse_pkg()
 {
 	static const SDL_DialogFileFilter filters[] = {
-		{"Switch Package (XCI / NSP)", "xci;nsp"},
+		{"Switch Game (NUP / XCI / NSP)", "nup;xci;nsp"},
 		{"All files", "*"},
 	};
 	SDL_ShowOpenFileDialog(
@@ -1837,7 +1846,7 @@ void App::check_dump()
 	{
 		if (dump.empty())
 		{
-			checks = {{"Choose your dump folder or .xci / .nsp file first", "", "fail"}};
+			checks = {{"Choose your dump folder or .nup / .xci / .nsp file first", "", "fail"}};
 			model.DirtyVariable("checks");
 		}
 		return;
@@ -1846,7 +1855,7 @@ void App::check_dump()
 	verified = false;
 	checks = {{"Checking your dump", "WORKING", "run"}};
 	std::vector<std::string> args = {"--dump", dump, "--only", "verify"};
-	if (dump_is_pkg && !keys_path.empty())
+	if (dump_needs_keys && !keys_path.empty())
 	{
 		args.push_back("--keys");
 		args.push_back(keys_path);
@@ -1872,7 +1881,7 @@ void App::start_build()
 	std::vector<std::string> args;
 	if (!dump.empty())
 		args = {"--dump", dump};
-	if (dump_is_pkg && !keys_path.empty())
+	if (dump_needs_keys && !keys_path.empty())
 	{
 		args.push_back("--keys");
 		args.push_back(keys_path);

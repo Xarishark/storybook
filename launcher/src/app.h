@@ -102,6 +102,7 @@ private:
 	bool stale = false;
 	Rml::String dump, keys_path;
 	bool dump_is_pkg = false;
+	bool dump_needs_keys = false;   // an .xci / .nsp; a .nup needs none
 	bool checking = false, verified = false;
 	bool move_dump = false;
 	bool dump_modified = false;
