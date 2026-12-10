@@ -6,8 +6,14 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Bayonetta Origins: Cereza and the Lost Demon dump: the game's .nsp or .xci, or an extracted folder with exefs and romfs.",
+      "label": "Your Bayonetta Origins: Cereza and the Lost Demon dump: the game's .nup, or its .nsp or .xci with keys, or an extracted folder with exefs and romfs.",
       "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "nup"
+          ]
+        },
         {
           "type": "file",
           "extensions": [
